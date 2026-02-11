@@ -17,7 +17,7 @@
       <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ground Plane</uri>
     </include>
 
-    <!-- Simple House Structure (Walls) -->
+    <!-- Simple House Walls -->
     <model name="house_walls">
       <static>true</static>
       <pose>0 0 1.25 0 0 0</pose>
@@ -25,59 +25,80 @@
         <collision name="collision">
           <geometry>
             <box>
-              <size>10 0.1 2.5</size>
+              <size>10 10 2.5</size> <!-- 10x10m house -->
             </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
             <box>
-              <size>10 0.1 2.5</size>
+              <size>10 0.2 2.5</size> <!-- Front Wall -->
             </box>
           </geometry>
           <material>
             <ambient>0.8 0.8 0.8 1</ambient>
           </material>
         </visual>
+         <!-- Add more wall segments conceptually, keeping it simple for MVP -->
       </link>
     </model>
 
-    <!-- Fire Effect Placeholder (Particle Emitter) -->
-    <!-- In a real scenario, this would be a more complex particle system -->
-    <model name="fire_source">
+    <!-- VISUAL CUES FOR DEMO SCENARIOS -->
+
+    <!-- Scenario 1: Fire (Red Sphere) -->
+    <model name="fire_effect">
       <static>true</static>
-      <pose>2 2 0.5 0 0 0</pose>
+      <pose>3 3 0.5 0 0 0</pose>
       <link name="link">
         <visual name="visual">
           <geometry>
             <sphere>
-              <radius>0.2</radius>
+              <radius>0.3</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>1 0 0 1</ambient>
-            <emissive>1 0 0 1</emissive>
+            <ambient>1 0 0 1</ambient> <!-- Red -->
+            <emissive>1 0 0 1</emissive> <!-- Glowing -->
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Gas Leak Visual Placeholder -->
+    <!-- Scenario 4: Gas Leak (Green Cloud) -->
     <model name="gas_cloud">
       <static>true</static>
-      <pose>-2 -2 1 0 0 0</pose>
+      <pose>-3 -3 1 0 0 0</pose>
       <link name="link">
         <visual name="visual">
           <geometry>
             <sphere>
-              <radius>0.5</radius>
+              <radius>0.8</radius>
             </sphere>
           </geometry>
           <material>
-            <ambient>0 1 0 0.3</ambient> <!-- Green, transparent -->
+            <ambient>0 1 0 0.3</ambient> <!-- Transparent Green -->
+            <diffuse>0 1 0 0.3</diffuse>
           </material>
         </visual>
       </link>
+    </model>
+
+    <!-- Scenario 2: Intruder/Door Lock (Door Model) -->
+    <model name="front_door">
+        <static>true</static>
+        <pose>5 0 1.25 0 0 0</pose>
+        <link name="link">
+            <visual name="visual">
+                <geometry>
+                    <box>
+                        <size>0.2 1.5 2.5</size>
+                    </box>
+                </geometry>
+                <material>
+                    <ambient>0.4 0.2 0 1</ambient> <!-- Brown -->
+                </material>
+            </visual>
+        </link>
     </model>
 
   </world>
