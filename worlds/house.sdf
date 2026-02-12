@@ -42,8 +42,28 @@
       </link>
     </model>
 
+    <!-- Door Placeholder (For Locking Action) -->
+    <model name="front_door">
+      <static>false</static>
+      <pose>0 -2 1.25 0 0 0</pose>
+      <link name="door_link">
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>1.0 0.1 2.5</size> <!-- Door shape -->
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6 0.4 0.2 1</ambient> <!-- Wood color -->
+          </material>
+        </visual>
+      </link>
+      <!-- Joint would be here for opening/closing -->
+    </model>
+
     <!-- Fire Effect Placeholder (Particle Emitter) -->
     <!-- In a real scenario, this would be a more complex particle system -->
+    <!-- Dangcorp Action: Hydro Spray would extinguish (remove) this model -->
     <model name="fire_source">
       <static>true</static>
       <pose>2 2 0.5 0 0 0</pose>
@@ -63,6 +83,7 @@
     </model>
 
     <!-- Gas Leak Visual Placeholder -->
+    <!-- Dangcorp Action: Close Valve would stop the leak (remove this cloud) -->
     <model name="gas_cloud">
       <static>true</static>
       <pose>-2 -2 1 0 0 0</pose>
