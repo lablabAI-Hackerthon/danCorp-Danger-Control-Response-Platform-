@@ -10,7 +10,7 @@
 *   **Node Structure:**
     *   `navigation_node` (Nav2 stack): Handles autonomous patrol and path planning.
     *   `perception_node` (Camera/Lidar data collection): Publishes sensor data to topics.
-    *   `reasoning_node` (The Gemini Agent - Brain): The core logic unit that interfaces with Gemini.
+    *   `reasoning_node` (The Gemini Agent - Brain): The core logic unit that interfaces with Gemini. It subscribes to `/camera/image_raw` (storing the latest frame) and `/gemini/trigger` (to initiate analysis).
     *   `action_controller` (Interface to simulated actuators): Executes physical actions like locking doors or spraying water.
     *   `cloud_reporter` (Handles Twilio/External API calls): Sends alerts to authorities or owners.
 
@@ -20,32 +20,30 @@ We use a Behavior Tree (implemented with `py_trees`) to manage the robot's state
 
 **Tree Structure:**
 *   **Root** (Selector)
-    *   **Emergency Sequence** (Sequence)
-        *   `Anomaly Detected?` (Condition)
-        *   `Consult_Gemini` (Action)
-        *   `Threat Confirmed?` (Condition)
-        *   `Execute_Containment` (Action)
-    *   **Patrol Sequence** (Sequence)
-        *   `Is Battery Low?` (Condition - Inverted)
-        *   `Patrol Waypoints` (Action)
-    *   **Idle** (Action)
+    *   **Emergency Flow** (Sequence, Memory=True)
+        *   `AnomalyDetected?` (Condition): Checks for an anomaly trigger (e.g., via `/simulation/trigger_anomaly`).
+        *   `Consult_Gemini` (Action): Pauses, sends a trigger to the Reasoning Agent, and waits for the analysis result.
+        *   `Execute_Containment` (Action): Checks the analysis result and confirms if a containment action was executed.
+    *   **Patrol Sequence** (Sequence, Memory=True)
+        *   `Patrol Waypoints` (Action): Simulates patrol movement.
+    *   **Idle** (Action): Fallback state.
 
 **"Consult_Gemini" Leaf Explanation:**
-When an anomaly is suspected (e.g., motion detected, sensor threshold crossed), this leaf triggers. It performs the following steps:
-1.  **Pause**: Stops the robot's movement.
-2.  **Capture**: Takes a snapshot from the `/camera/image_raw` topic.
-3.  **Send**: Transmits the image to the Google Gemini 1.5 Flash API with a specific system prompt.
-4.  **Parse**: Waits for the JSON response containing the threat assessment.
-5.  **Update Blackboard**: Writes the result (`threat_detected`, `type`, `action`) to the Behavior Tree blackboard for subsequent nodes to use.
+When this leaf is ticked:
+1.  **Trigger**: It publishes an empty message to `/gemini/trigger`.
+2.  **Wait**: It returns `RUNNING` until a result is received from the Reasoning Agent on `/robot/command`.
+3.  **Process**: Once the result arrives, it parses the JSON decision (Threat Detected, Type, Action) and updates the global Blackboard.
+4.  **Complete**: It returns `SUCCESS`, allowing the tree to proceed to `Execute_Containment`.
 
 ## 3. The "Gemini Reasoning Node" (Code Skeleton)
 
 See `dangcorp/reasoning_agent.py` for the complete implementation.
 
 **Functionality:**
-*   Subscribes to `/camera/image_raw`.
-*   Sends images to Gemini 1.5 Flash API.
-*   Publishes parsed actions to `/robot/command`.
+*   Subscribes to `/camera/image_raw` (updates internal buffer).
+*   Subscribes to `/gemini/trigger`.
+*   When triggered, sends the latest image to Gemini 1.5 Flash API.
+*   Publishes parsed actions/analysis to `/robot/command`.
 
 **System Prompt:**
 *"You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. Return ONLY JSON: `{'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}`."*
@@ -53,13 +51,13 @@ See `dangcorp/reasoning_agent.py` for the complete implementation.
 ## 4. The Simulation Environment Strategy
 
 **Gazebo World (`house.sdf`):**
-*   We use a standard home environment (e.g., AWS Robomaker Small House world) modified for our specific scenarios.
-*   **Sensors**: The robot is equipped with a simulated RGB camera, LiDAR, and a generic "gas sensor" (simulated by checking distance to a "gas leak" model).
+*   We use a standard home environment with simulated hazards.
+*   **Sensors**: The robot is equipped with a simulated RGB camera and LiDAR.
 
 **Visualizing Actions:**
-*   **Hydro Spray (Fire):** We use a particle emitter attached to the robot's end-effector. When the "Hydro Spray" action is triggered, we publish a message to enable the emitter, creating a visual spray effect.
-*   **Locking Doors:** Doors are models with a visual plugin. When the "Lock" command is received, the plugin changes the door frame's color to **Red** and sets the joint velocity limit to 0 (effectively locking it).
-*   **Gas Leak:** A visual "green cloud" model represents gas. When the valve is closed, this model is hidden or scaled down to zero.
+*   **Hydro Spray (Fire):** Simulated by a particle emitter triggered by the `ActionController`.
+*   **Locking Doors:** Doors change color to **Red** and lock their joints.
+*   **Gas Leak:** A visual "gas cloud" model is toggled based on valve status.
 
 ## 5. The "SURGE" Pitch Narrative
 
