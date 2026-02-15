@@ -1,71 +1,124 @@
 <?xml version="1.0" ?>
-<sdf version="1.6">
-  <world name="dangcorp_house_world">
+<sdf version="1.9">
+  <world name="house_world">
     <!-- Physics -->
-    <physics name="1ms" type="ode">
+    <physics name="1ms" type="ignored">
       <max_step_size>0.001</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
 
     <!-- Sun -->
     <include>
-      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun</uri>
+      <uri>
+        https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun
+      </uri>
     </include>
 
     <!-- Ground Plane -->
     <include>
-      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ground Plane</uri>
+      <uri>
+        https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ground Plane
+      </uri>
     </include>
 
-    <!-- Simple House Structure (Walls) -->
+    <!-- Simple House Representation -->
     <model name="house_walls">
       <static>true</static>
-      <pose>0 0 1.25 0 0 0</pose>
-      <link name="walls">
+      <pose>0 0 0 0 0 0</pose>
+      <link name="link">
         <collision name="collision">
           <geometry>
             <box>
-              <size>10 0.1 2.5</size>
+              <size>10 10 0.1</size> <!-- Floor -->
             </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
             <box>
-              <size>10 0.1 2.5</size>
+              <size>10 10 0.1</size>
             </box>
           </geometry>
           <material>
             <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
           </material>
         </visual>
-      </link>
-    </model>
-
-    <!-- Fire Effect Placeholder (Particle Emitter) -->
-    <!-- In a real scenario, this would be a more complex particle system -->
-    <model name="fire_source">
-      <static>true</static>
-      <pose>2 2 0.5 0 0 0</pose>
-      <link name="link">
-        <visual name="visual">
+        <!-- Wall 1 -->
+        <visual name="wall1">
+          <pose>5 0 1.5 0 0 0</pose>
           <geometry>
-            <sphere>
-              <radius>0.2</radius>
-            </sphere>
+            <box>
+              <size>0.2 10 3</size>
+            </box>
           </geometry>
           <material>
-            <ambient>1 0 0 1</ambient>
-            <emissive>1 0 0 1</emissive>
+            <ambient>0.7 0.7 0.7 1</ambient>
+          </material>
+        </visual>
+         <!-- Wall 2 -->
+        <visual name="wall2">
+          <pose>-5 0 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2 10 3</size>
+            </box>
+          </geometry>
+           <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+          </material>
+        </visual>
+        <!-- Wall 3 -->
+        <visual name="wall3">
+          <pose>0 5 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>10 0.2 3</size>
+            </box>
+          </geometry>
+           <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+          </material>
+        </visual>
+        <!-- Wall 4 (with door gap) -->
+        <visual name="wall4_left">
+          <pose>-3 -5 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>4 0.2 3</size>
+            </box>
+          </geometry>
+           <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+          </material>
+        </visual>
+        <visual name="wall4_right">
+          <pose>3 -5 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>4 0.2 3</size>
+            </box>
+          </geometry>
+           <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Gas Leak Visual Placeholder -->
+    <!-- Visual Action Placeholders -->
+    <!--
+      Ideally, we would use plugins here for dynamic effects.
+      For the hackathon MVP, we are simulating these effects via:
+      1. Fire: A particle emitter attached to the robot (controlled via ROS topic).
+      2. Door Lock: Changing the color of a specific door model via a plugin.
+      3. Gas Leak: Toggling the visibility of a green cloud model.
+    -->
+
+    <!-- Gas Cloud (Visual Only) -->
     <model name="gas_cloud">
       <static>true</static>
-      <pose>-2 -2 1 0 0 0</pose>
+      <pose>2 2 1 0 0 0</pose>
       <link name="link">
         <visual name="visual">
           <geometry>
@@ -74,10 +127,77 @@
             </sphere>
           </geometry>
           <material>
-            <ambient>0 1 0 0.3</ambient> <!-- Green, transparent -->
+            <ambient>0 1 0 0.5</ambient> <!-- Green, semi-transparent -->
+            <diffuse>0 1 0 0.5</diffuse>
           </material>
         </visual>
       </link>
+    </model>
+
+    <!-- Robot Model with Camera -->
+    <model name="dangbot">
+      <pose>0 0 0.5 0 0 0</pose>
+      <link name="base_link">
+        <inertial>
+          <mass>1.0</mass>
+          <inertia>
+            <ixx>1.0</ixx>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyy>1.0</iyy>
+            <iyz>0</iyz>
+            <izz>1.0</izz>
+          </inertia>
+        </inertial>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 1 1</ambient>
+            <diffuse>0 0 1 1</diffuse>
+          </material>
+        </visual>
+
+        <!-- Camera Sensor -->
+        <sensor name="camera" type="camera">
+          <pose>0.25 0 0.25 0 0 0</pose>
+          <camera>
+            <horizontal_fov>1.047</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>100</far>
+            </clip>
+          </camera>
+          <always_on>1</always_on>
+          <update_rate>30</update_rate>
+          <visualize>true</visualize>
+          <topic>camera/image_raw</topic>
+        </sensor>
+      </link>
+
+      <!-- Plugins would go here for DiffDrive, etc. -->
+       <plugin
+        filename="ignition-gazebo-diff-drive-system"
+        name="ignition::gazebo::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>1.25</wheel_separation>
+        <wheel_radius>0.3</wheel_radius>
+      </plugin>
     </model>
 
   </world>
