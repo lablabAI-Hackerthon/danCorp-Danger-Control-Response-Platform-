@@ -9,6 +9,7 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.parameters = {}
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -21,6 +22,14 @@ class MockNode:
 
     def destroy_node(self):
         pass
+
+    def declare_parameter(self, name, value):
+        self.parameters[name] = value
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.get_parameter_value.return_value.string_value = self.parameters.get(name)
+        return mock_param
 
 # Mock modules
 sys.modules['rclpy'] = MagicMock()

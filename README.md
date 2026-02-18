@@ -2,67 +2,58 @@
 
 **"Simulation-First" MVP for Autonomous Home Safety**
 
-## 1. The Architecture & Tech Stack
+## Overview
+Dangcorp is an autonomous home safety robot platform that uses ROS 2, Gazebo Simulation, and Google Gemini 1.5 Flash for high-level reasoning and semantic security.
 
-*   **OS/Middleware:** Ubuntu 22.04 + ROS 2 Humble.
-*   **Simulation:** Gazebo Fortress (Ignition) for physics (water spraying, gas clouds).
-*   **Reasoning Engine:** Google Gemini 1.5 Flash API (for speed and JSON output).
-*   **Node Structure:**
-    *   `navigation_node` (Nav2 stack): Handles autonomous patrol and path planning.
-    *   `perception_node` (Camera/Lidar data collection): Publishes sensor data to topics.
-    *   `reasoning_node` (The Gemini Agent - Brain): The core logic unit that interfaces with Gemini.
-    *   `action_controller` (Interface to simulated actuators): Executes physical actions like locking doors or spraying water.
-    *   `cloud_reporter` (Handles Twilio/External API calls): Sends alerts to authorities or owners.
+## Project Structure
+*   `dangcorp/`: ROS 2 package containing the nodes.
+    *   `reasoning_agent.py`: Interfaces with Gemini API.
+    *   `behavior_tree_node.py`: Manages robot behavior using `py_trees`.
+    *   `action_controller.py`: Executes simulated actions.
+    *   `cloud_reporter.py`: Handles external alerts.
+*   `launch/`: Launch files.
+    *   `dangcorp_launch.py`: Launches the simulation, bridge, and nodes.
+*   `worlds/`: Gazebo simulation worlds.
+    *   `house.sdf`: The simulated home environment with robot and threats.
+*   `ARCHITECTURE.md`: Detailed architecture documentation.
+*   `SURGE_PITCH.md`: The product pitch.
 
-## 2. The Logic & Behavior Tree
+## Prerequisites
+*   Ubuntu 22.04
+*   ROS 2 Humble
+*   Gazebo Fortress (Ignition)
+*   `ros_gz_bridge`
+*   Python dependencies: `google-generativeai`, `py_trees`, `Pillow`
 
-We use a Behavior Tree (implemented with `py_trees`) to manage the robot's state.
+## Installation
+1.  Clone the repository into your ROS 2 workspace `src/` directory.
+2.  Install dependencies:
+    ```bash
+    pip install -r requirements.txt
+    ```
+3.  Build the package:
+    ```bash
+    colcon build --packages-select dangcorp
+    source install/setup.bash
+    ```
 
-**Tree Structure:**
-*   **Root** (Selector)
-    *   **Emergency Sequence** (Sequence)
-        *   `Anomaly Detected?` (Condition)
-        *   `Consult_Gemini` (Action)
-        *   `Threat Confirmed?` (Condition)
-        *   `Execute_Containment` (Action)
-    *   **Patrol Sequence** (Sequence)
-        *   `Is Battery Low?` (Condition - Inverted)
-        *   `Patrol Waypoints` (Action)
-    *   **Idle** (Action)
+## Usage
+1.  Set your Google API Key:
+    ```bash
+    export GOOGLE_API_KEY="your_api_key_here"
+    ```
+2.  Launch the system:
+    ```bash
+    ros2 launch dangcorp dangcorp_launch.py
+    ```
+3.  Trigger a simulated anomaly (in another terminal):
+    ```bash
+    ros2 topic pub /simulated_anomaly std_msgs/msg/Bool "{data: true}" --once
+    ```
+    This will trigger the behavior tree to consult Gemini with the current camera view.
 
-**"Consult_Gemini" Leaf Explanation:**
-When an anomaly is suspected (e.g., motion detected, sensor threshold crossed), this leaf triggers. It performs the following steps:
-1.  **Pause**: Stops the robot's movement.
-2.  **Capture**: Takes a snapshot from the `/camera/image_raw` topic.
-3.  **Send**: Transmits the image to the Google Gemini 1.5 Flash API with a specific system prompt.
-4.  **Parse**: Waits for the JSON response containing the threat assessment.
-5.  **Update Blackboard**: Writes the result (`threat_detected`, `type`, `action`) to the Behavior Tree blackboard for subsequent nodes to use.
+## Architecture
+See [ARCHITECTURE.md](ARCHITECTURE.md) for details on the tech stack and node responsibilities.
 
-## 3. The "Gemini Reasoning Node" (Code Skeleton)
-
-See `dangcorp/reasoning_agent.py` for the complete implementation.
-
-**Functionality:**
-*   Subscribes to `/camera/image_raw`.
-*   Sends images to Gemini 1.5 Flash API.
-*   Publishes parsed actions to `/robot/command`.
-
-**System Prompt:**
-*"You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. Return ONLY JSON: `{'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}`."*
-
-## 4. The Simulation Environment Strategy
-
-**Gazebo World (`house.sdf`):**
-*   We use a standard home environment (e.g., AWS Robomaker Small House world) modified for our specific scenarios.
-*   **Sensors**: The robot is equipped with a simulated RGB camera, LiDAR, and a generic "gas sensor" (simulated by checking distance to a "gas leak" model).
-
-**Visualizing Actions:**
-*   **Hydro Spray (Fire):** We use a particle emitter attached to the robot's end-effector. When the "Hydro Spray" action is triggered, we publish a message to enable the emitter, creating a visual spray effect.
-*   **Locking Doors:** Doors are models with a visual plugin. When the "Lock" command is received, the plugin changes the door frame's color to **Red** and sets the joint velocity limit to 0 (effectively locking it).
-*   **Gas Leak:** A visual "green cloud" model represents gas. When the valve is closed, this model is hidden or scaled down to zero.
-
-## 5. The "SURGE" Pitch Narrative
-
-**Scaling Safety, Minus the Hardware Headache.**
-
-Traditional home security suffers from the "Cat Problem"—motion sensors trigger on pets, shadows, and curtains, leading to alarm fatigue and ignored threats. **Dangcorp** solves this by introducing **Semantic Security**. By integrating **Google Gemini 1.5 Flash**, our robots don't just "see" motion; they *understand* context, instantly distinguishing a harmless candle from a raging fire or a family member from an intruder. Our **Simulation-First** approach allows us to train and validate these complex decision-making loops across millions of procedurally generated home scenarios *before* we manufacture a single screw. This means we can deploy a battle-tested, AI-driven guardian that is infinitely scalable and fundamentally smarter than anything on the market today.
+## Pitch
+See [SURGE_PITCH.md](SURGE_PITCH.md) for the product narrative.
