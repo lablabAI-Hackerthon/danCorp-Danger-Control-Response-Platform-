@@ -2,3 +2,4 @@ google-generativeai
 py_trees
 numpy
 opencv-python
+Pillow

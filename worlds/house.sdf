@@ -42,9 +42,8 @@
       </link>
     </model>
 
-    <!-- Fire Effect Placeholder (Particle Emitter) -->
-    <!-- In a real scenario, this would be a more complex particle system -->
-    <model name="fire_source">
+    <!-- Fire Effect Placeholder (Visual Threat) -->
+    <model name="fire_threat">
       <static>true</static>
       <pose>2 2 0.5 0 0 0</pose>
       <link name="link">
@@ -56,14 +55,14 @@
           </geometry>
           <material>
             <ambient>1 0 0 1</ambient>
-            <emissive>1 0 0 1</emissive>
+            <emissive>1 0 0 1</emissive> <!-- Bright Red for Fire -->
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Gas Leak Visual Placeholder -->
-    <model name="gas_cloud">
+    <!-- Gas Leak Visual Placeholder (Visual Threat) -->
+    <model name="gas_cloud_threat">
       <static>true</static>
       <pose>-2 -2 1 0 0 0</pose>
       <link name="link">
@@ -74,10 +73,83 @@
             </sphere>
           </geometry>
           <material>
-            <ambient>0 1 0 0.3</ambient> <!-- Green, transparent -->
+            <ambient>0 1 0 0.5</ambient> <!-- Green, transparent -->
           </material>
         </visual>
       </link>
+    </model>
+
+    <!-- Robot Model -->
+    <model name="security_robot">
+      <pose>0 0 0.2 0 0 0</pose>
+      <link name="chassis">
+        <pose>0 0 0.1 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.4 0.4 0.2</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.4 0.4 0.2</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.1 0.1 0.1 1</ambient> <!-- Black -->
+          </material>
+        </visual>
+      </link>
+
+      <!-- Camera Link -->
+      <link name="camera_link">
+        <pose>0.2 0 0.3 0 0 0</pose>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.05 0.05 0.05</size>
+            </box>
+          </geometry>
+          <material>
+             <ambient>0 0 1 1</ambient> <!-- Blue Camera -->
+          </material>
+        </visual>
+        <sensor name="camera" type="camera">
+          <camera>
+            <horizontal_fov>1.047</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>100</far>
+            </clip>
+          </camera>
+          <always_on>1</always_on>
+          <update_rate>10</update_rate>
+          <visualize>true</visualize>
+          <topic>/camera/image_raw</topic>
+        </sensor>
+      </link>
+
+      <joint name="camera_joint" type="fixed">
+        <parent>chassis</parent>
+        <child>camera_link</child>
+      </joint>
+
+      <!-- Diff Drive Plugin -->
+      <plugin
+        filename="ignition-gazebo-diff-drive-system"
+        name="ignition::gazebo::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint> <!-- These joints would need defining properly with wheels -->
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>0.5</wheel_separation>
+        <wheel_radius>0.1</wheel_radius>
+        <topic>/cmd_vel</topic>
+      </plugin>
     </model>
 
   </world>

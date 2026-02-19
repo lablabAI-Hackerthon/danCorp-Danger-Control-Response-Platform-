@@ -22,14 +22,30 @@ class CloudReporter(Node):
             pass
 
     def send_alert(self, data):
-        threat_type = data.get('type')
-        action = data.get('action')
+        # Redact sensitive info for logging
+        threat_type = '[REDACTED]'
+        action = '[REDACTED]'
+        recipient = '[REDACTED]'
 
-        # Mock Twilio/API call
+        # Determine actual recipient based on data (unredacted usage)
+        actual_threat = data.get('type', '')
+        actual_action = data.get('action', '')
+
+        if 'fire' in actual_threat.lower():
+            actual_recipient = 'Fire Dept'
+        elif 'intruder' in actual_threat.lower() or 'weapon' in actual_threat.lower():
+            actual_recipient = 'Police'
+        else:
+            actual_recipient = 'Owner'
+
+        # Log Redacted Alert
         self.get_logger().warn(f"!!! SENDING EXTERNAL ALERT !!!")
-        self.get_logger().warn(f"To: Authorities/Owner")
+        self.get_logger().warn(f"To: {recipient}")
         self.get_logger().warn(f"Message: Threat detected: {threat_type}. Action taken: {action}.")
         self.get_logger().warn(f"!!! ALERT SENT !!!")
+
+        # In a real implementation, we would call Twilio/SendGrid here using the unredacted data.
+        # print(f"[MOCK API CALL] Sending to {actual_recipient}: {actual_threat} detected. {actual_action} initiated.")
 
 def main(args=None):
     rclpy.init(args=args)
