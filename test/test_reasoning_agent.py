@@ -96,5 +96,30 @@ class TestReasoningAgent(unittest.TestCase):
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
 
+    def test_trigger_logic(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        # Mock consult_gemini so we don't need to mock bridge/cv2 fully for this test
+        agent.consult_gemini = MagicMock()
+
+        # 1. Initial state: processing should be False
+        self.assertFalse(agent.processing)
+
+        # 2. Call image_callback without trigger
+        msg = MagicMock()
+        agent.image_callback(msg)
+        agent.consult_gemini.assert_not_called()
+
+        # 3. Call trigger_callback
+        trigger_msg = MagicMock()
+        trigger_msg.data = True
+        agent.trigger_callback(trigger_msg)
+        self.assertTrue(agent.processing)
+
+        # 4. Call image_callback with trigger
+        agent.image_callback(msg)
+        agent.consult_gemini.assert_called_once()
+        self.assertFalse(agent.processing) # Should be consumed
+
 if __name__ == '__main__':
     unittest.main()
