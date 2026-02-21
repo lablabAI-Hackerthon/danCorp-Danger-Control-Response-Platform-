@@ -2,6 +2,31 @@
 
 **"Simulation-First" MVP for Autonomous Home Safety**
 
+## Quick Start
+
+1.  **Install Dependencies:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+2.  **Build the Package:**
+    ```bash
+    colcon build
+    source install/setup.bash
+    ```
+
+3.  **Set Google API Key:**
+    ```bash
+    export GOOGLE_API_KEY="your_api_key_here"
+    ```
+
+4.  **Run the Simulation & Agent:**
+    ```bash
+    ros2 launch dangcorp dangcorp_launch.py
+    ```
+
+---
+
 ## 1. The Architecture & Tech Stack
 
 *   **OS/Middleware:** Ubuntu 22.04 + ROS 2 Humble.
