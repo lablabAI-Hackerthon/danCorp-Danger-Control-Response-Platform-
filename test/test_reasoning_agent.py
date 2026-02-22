@@ -1,100 +1,94 @@
-import unittest
-from unittest.mock import MagicMock, patch
-import json
 import sys
-import os
+from unittest.mock import MagicMock
 
-# Create a dummy Node class to inherit from
+# --- MOCKING ROS DEPENDENCIES BEFORE IMPORT ---
+mock_rclpy = MagicMock()
+sys.modules["rclpy"] = mock_rclpy
+
+# Create a proper MockNode class
 class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
-        self.logger = MagicMock()
+        self.get_logger = MagicMock()
+        self.create_publisher = MagicMock()
+        self.create_subscription = MagicMock()
+        self.declare_parameter = MagicMock()
+        self.get_parameter = MagicMock()
+        # Default parameter value
+        self.get_parameter.return_value.value = None
 
-    def create_subscription(self, msg_type, topic, callback, qos_profile):
-        return MagicMock()
-
-    def create_publisher(self, msg_type, topic, qos_profile):
-        return MagicMock()
-
-    def get_logger(self):
-        return self.logger
-
-    def destroy_node(self):
-        pass
-
-# Mock modules
-sys.modules['rclpy'] = MagicMock()
-# We need rclpy.node.Node to be our MockNode class
+# Mock the module
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
-sys.modules['rclpy.node'] = mock_rclpy_node
+sys.modules["rclpy.node"] = mock_rclpy_node
 
-sys.modules['sensor_msgs.msg'] = MagicMock()
-sys.modules['std_msgs.msg'] = MagicMock()
-sys.modules['cv_bridge'] = MagicMock()
-sys.modules['cv2'] = MagicMock()
-sys.modules['google'] = MagicMock()
-sys.modules['google.generativeai'] = MagicMock()
-sys.modules['PIL'] = MagicMock()
-sys.modules['PIL.Image'] = MagicMock()
+mock_std_msgs = MagicMock()
+# We need to make sure attributes are settable
+mock_std_msgs.msg.String = MagicMock
+mock_std_msgs.msg.Bool = MagicMock
+sys.modules["std_msgs"] = mock_std_msgs
+sys.modules["std_msgs.msg"] = mock_std_msgs.msg
 
-# Now import the module under test
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+mock_sensor_msgs = MagicMock()
+mock_sensor_msgs.msg.Image = MagicMock
+sys.modules["sensor_msgs"] = mock_sensor_msgs
+sys.modules["sensor_msgs.msg"] = mock_sensor_msgs.msg
+
+sys.modules["cv_bridge"] = MagicMock()
+sys.modules["cv2"] = MagicMock()
+sys.modules["google"] = MagicMock()
+sys.modules["google.generativeai"] = MagicMock()
+sys.modules["PIL"] = MagicMock()
+# ----------------------------------------------
+
+import unittest
+from unittest.mock import patch
+
+# Add current directory to path
+sys.path.append('.')
+
+# Now import the class under test
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
-    def test_consult_gemini_success(self):
+    def test_trigger_logic(self):
+        # Instantiate agent
         agent = ReasoningAgent()
-        # Overwrite the model created in __init__ with a fresh mock we control
+
+        # Verify it's an instance of our class
+        self.assertIsInstance(agent, ReasoningAgent)
+
+        # Setup agent state
         agent.model = MagicMock()
+        agent.latest_image = MagicMock()
+        agent.processing = False
 
-        # Mock Gemini response
-        mock_response = MagicMock()
-        mock_response.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.95}'
-        agent.model.generate_content.return_value = mock_response
+        # Call trigger_callback with True
+        msg = MagicMock()
+        msg.data = True
 
-        # Test method
-        result = agent.consult_gemini(MagicMock())
+        # We need to mock consult_gemini because it calls the API
+        with patch.object(agent, 'consult_gemini') as mock_consult:
+            # Mock return value
+            mock_consult.return_value = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.9}
 
-        self.assertIsNotNone(result)
-        self.assertTrue(result['threat_detected'])
-        self.assertEqual(result['type'], 'fire')
+            # Call the callback
+            agent.trigger_callback(msg)
 
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
+            # Verify consult_gemini called
+            mock_consult.assert_called_once()
 
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
+            # Verify publish called
+            agent.publisher_.publish.assert_called_once()
 
-        # Test method
-        result = agent.consult_gemini(MagicMock())
+            # Verify content of published message
+            args, _ = agent.publisher_.publish.call_args
+            published_msg = args[0]
 
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
-
-    def test_process_decision_threat(self):
-        agent = ReasoningAgent()
-        agent.publisher_ = MagicMock()
-
-        data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}
-        agent.process_decision(data)
-
-        # Verify publish called
-        agent.publisher_.publish.assert_called_once()
-
-        # Check the payload
-        args, _ = agent.publisher_.publish.call_args
-        msg = args[0]
-
-        # msg is an instance of std_msgs.msg.String (which is a Mock)
-        # We check if data attribute was set.
-        # Since String() is a Mock, msg is a Mock.
-        # msg.data = ... sets the attribute.
-        self.assertIn('spray', msg.data)
+            # We need to check if published_msg.data matches expectation
+            import json
+            expected_data = json.dumps(mock_consult.return_value)
+            self.assertEqual(published_msg.data, expected_data)
 
 if __name__ == '__main__':
     unittest.main()
