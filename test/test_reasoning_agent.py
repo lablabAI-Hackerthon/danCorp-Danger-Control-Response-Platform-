@@ -1,34 +1,37 @@
 import unittest
 from unittest.mock import MagicMock, patch
-import json
 import sys
+import json
 import os
 
-# Create a dummy Node class to inherit from
+# Create a Mock Node class to avoid inheritance issues with MagicMock
 class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
-        self.logger = MagicMock()
+        self.log_mock = MagicMock()
+        self.publishers = []
+        self.subscriptions = []
 
-    def create_subscription(self, msg_type, topic, callback, qos_profile):
-        return MagicMock()
+    def create_subscription(self, msg_type, topic, callback, qos):
+        sub = MagicMock()
+        self.subscriptions.append(sub)
+        return sub
 
-    def create_publisher(self, msg_type, topic, qos_profile):
-        return MagicMock()
+    def create_publisher(self, msg_type, topic, qos):
+        pub = MagicMock()
+        self.publishers.append(pub)
+        return pub
 
     def get_logger(self):
-        return self.logger
+        return self.log_mock
 
     def destroy_node(self):
         pass
 
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
-# We need rclpy.node.Node to be our MockNode class
-mock_rclpy_node = MagicMock()
-mock_rclpy_node.Node = MockNode
-sys.modules['rclpy.node'] = mock_rclpy_node
-
+sys.modules['rclpy.node'] = MagicMock()
+sys.modules['rclpy.node'].Node = MockNode # Inject our MockNode class
 sys.modules['sensor_msgs.msg'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
@@ -38,63 +41,68 @@ sys.modules['google.generativeai'] = MagicMock()
 sys.modules['PIL'] = MagicMock()
 sys.modules['PIL.Image'] = MagicMock()
 
-# Now import the module under test
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+# Import the module under test
+# We need to make sure dangcorp is in path if running from root
+sys.path.append('.')
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
-    def test_consult_gemini_success(self):
-        agent = ReasoningAgent()
-        # Overwrite the model created in __init__ with a fresh mock we control
-        agent.model = MagicMock()
+    def setUp(self):
+        # We need to prevent API key check from warning/failing if we want clean logs,
+        # but mostly we want to ensure self.model is set.
+        # We can just manually set self.model after init.
 
-        # Mock Gemini response
-        mock_response = MagicMock()
-        mock_response.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.95}'
-        agent.model.generate_content.return_value = mock_response
+        self.node = ReasoningAgent()
 
-        # Test method
-        result = agent.consult_gemini(MagicMock())
+        # Inject the mock model manually to simulate it being configured
+        self.node.model = MagicMock()
 
-        self.assertIsNotNone(result)
-        self.assertTrue(result['threat_detected'])
-        self.assertEqual(result['type'], 'fire')
+        # Also need to mock bridge properly if it wasn't
+        self.node.bridge = MagicMock()
 
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
+    def test_trigger_without_image(self):
+        self.node.latest_image = None
+        trigger_msg = MagicMock()
+        trigger_msg.data = True
 
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
+        self.node.trigger_callback(trigger_msg)
 
-        # Test method
-        result = agent.consult_gemini(MagicMock())
+        # Should log warning
+        self.node.get_logger().warn.assert_called_with('No image received yet. Skipping trigger.')
 
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
+    def test_trigger_processing(self):
+        # Setup
+        self.node.latest_image = MagicMock()
+        trigger_msg = MagicMock()
+        trigger_msg.data = True
 
-    def test_process_decision_threat(self):
-        agent = ReasoningAgent()
-        agent.publisher_ = MagicMock()
+        # Mock Bridge result
+        self.node.bridge.imgmsg_to_cv2.return_value = MagicMock() # cv_image
 
-        data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}
-        agent.process_decision(data)
+        # Mock Gemini Response
+        response_mock = MagicMock()
+        response_mock.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.9}'
+        self.node.model.generate_content.return_value = response_mock
 
-        # Verify publish called
-        agent.publisher_.publish.assert_called_once()
+        # Call
+        self.node.trigger_callback(trigger_msg)
 
-        # Check the payload
-        args, _ = agent.publisher_.publish.call_args
-        msg = args[0]
+        # Assertions
+        # Check if generate_content was called
+        self.node.model.generate_content.assert_called()
 
-        # msg is an instance of std_msgs.msg.String (which is a Mock)
-        # We check if data attribute was set.
-        # Since String() is a Mock, msg is a Mock.
-        # msg.data = ... sets the attribute.
-        self.assertIn('spray', msg.data)
+        # Check if publish was called
+        # self.node.publisher_ is created in __init__ using create_publisher
+        # Since we use MockNode, create_publisher returns a MagicMock and appends to self.publishers
+        # But ReasoningAgent stores it in self.publisher_
+
+        self.assertTrue(self.node.publisher_.publish.called)
+
+        # Verify published content
+        published_msg = self.node.publisher_.publish.call_args[0][0]
+        data = json.loads(published_msg.data)
+        self.assertTrue(data['threat_detected'])
+        self.assertEqual(data['type'], 'fire')
 
 if __name__ == '__main__':
     unittest.main()
