@@ -19,16 +19,17 @@ class CloudReporter(Node):
             if data.get('threat_detected'):
                 self.send_alert(data)
         except json.JSONDecodeError:
-            pass
+            self.get_logger().error('Failed to decode alert JSON')
 
     def send_alert(self, data):
-        threat_type = data.get('type')
-        action = data.get('action')
+        threat_type = data.get('type', 'Unknown')
+        action = data.get('action', 'Unknown')
+        confidence = data.get('confidence', 0.0)
 
         # Mock Twilio/API call
-        self.get_logger().warn(f"!!! SENDING EXTERNAL ALERT !!!")
-        self.get_logger().warn(f"To: Authorities/Owner")
-        self.get_logger().warn(f"Message: Threat detected: {threat_type}. Action taken: {action}.")
+        self.get_logger().warn(f"!!! ALERTING EXTERNAL AUTHORITIES !!!")
+        self.get_logger().warn(f"RECIPIENT: 911 / Fire Dept / Owner")
+        self.get_logger().warn(f"MESSAGE: Threat CONFIRMED: {threat_type} (Confidence: {confidence:.2f}). Robot Action: {action}.")
         self.get_logger().warn(f"!!! ALERT SENT !!!")
 
 def main(args=None):

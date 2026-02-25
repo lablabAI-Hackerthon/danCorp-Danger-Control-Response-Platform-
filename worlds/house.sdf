@@ -1,83 +1,183 @@
 <?xml version="1.0" ?>
-<sdf version="1.6">
-  <world name="dangcorp_house_world">
-    <!-- Physics -->
-    <physics name="1ms" type="ode">
+<sdf version="1.8">
+  <world name="dangcorp_home">
+    <physics name="1ms" type="ignored">
       <max_step_size>0.001</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
+    <plugin
+      filename="libignition-gazebo-physics-system.so"
+      name="ignition::gazebo::systems::Physics">
+    </plugin>
+    <plugin
+      filename="libignition-gazebo-sensors-system.so"
+      name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin
+      filename="libignition-gazebo-scene-broadcaster-system.so"
+      name="ignition::gazebo::systems::SceneBroadcaster">
+    </plugin>
 
-    <!-- Sun -->
-    <include>
-      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun</uri>
-    </include>
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
 
-    <!-- Ground Plane -->
-    <include>
-      <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ground Plane</uri>
-    </include>
-
-    <!-- Simple House Structure (Walls) -->
-    <model name="house_walls">
+    <model name="ground_plane">
       <static>true</static>
-      <pose>0 0 1.25 0 0 0</pose>
-      <link name="walls">
+      <link name="link">
         <collision name="collision">
           <geometry>
-            <box>
-              <size>10 0.1 2.5</size>
-            </box>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box>
-              <size>10 0.1 2.5</size>
-            </box>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
           </geometry>
           <material>
             <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+            <specular>0.8 0.8 0.8 1</specular>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Fire Effect Placeholder (Particle Emitter) -->
-    <!-- In a real scenario, this would be a more complex particle system -->
-    <model name="fire_source">
-      <static>true</static>
-      <pose>2 2 0.5 0 0 0</pose>
-      <link name="link">
+    <model name="security_robot">
+      <pose>0 0 0.5 0 0 0</pose>
+      <link name="chassis">
+        <inertial>
+          <mass>10.0</mass>
+          <inertia>
+            <ixx>1</ixx>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyy>1</iyy>
+            <iyz>0</iyz>
+            <izz>1</izz>
+          </inertia>
+        </inertial>
         <visual name="visual">
           <geometry>
-            <sphere>
-              <radius>0.2</radius>
-            </sphere>
+            <box>
+              <size>0.5 0.5 0.3</size>
+            </box>
           </geometry>
           <material>
-            <ambient>1 0 0 1</ambient>
-            <emissive>1 0 0 1</emissive>
+            <ambient>0.0 0.0 1.0 1</ambient>
+            <diffuse>0.0 0.0 1.0 1</diffuse>
           </material>
         </visual>
-      </link>
-    </model>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.3</size>
+            </box>
+          </geometry>
+        </collision>
 
-    <!-- Gas Leak Visual Placeholder -->
-    <model name="gas_cloud">
-      <static>true</static>
-      <pose>-2 -2 1 0 0 0</pose>
-      <link name="link">
+        <sensor name="camera" type="camera">
+          <pose>0.25 0 0.15 0 0 0</pose>
+          <camera>
+            <horizontal_fov>1.047</horizontal_fov>
+            <image>
+              <width>320</width>
+              <height>240</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>100</far>
+            </clip>
+          </camera>
+          <always_on>1</always_on>
+          <update_rate>30</update_rate>
+          <visualize>true</visualize>
+          <topic>camera/image_raw</topic>
+        </sensor>
+      </link>
+
+      <link name="left_wheel">
+        <pose>0 0.3 -0.15 -1.5707 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.15</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+        </collision>
         <visual name="visual">
           <geometry>
-            <sphere>
-              <radius>0.5</radius>
-            </sphere>
+            <cylinder>
+              <radius>0.15</radius>
+              <length>0.1</length>
+            </cylinder>
           </geometry>
-          <material>
-            <ambient>0 1 0 0.3</ambient> <!-- Green, transparent -->
-          </material>
         </visual>
       </link>
+
+      <link name="right_wheel">
+        <pose>0 -0.3 -0.15 -1.5707 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.15</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <cylinder>
+              <radius>0.15</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+        </visual>
+      </link>
+
+      <joint name="left_wheel_joint" type="revolute">
+        <parent>chassis</parent>
+        <child>left_wheel</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+      </joint>
+
+      <joint name="right_wheel_joint" type="revolute">
+        <parent>chassis</parent>
+        <child>right_wheel</child>
+        <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+      </joint>
+
+      <plugin
+        filename="libignition-gazebo-diff-drive-system.so"
+        name="ignition::gazebo::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>0.6</wheel_separation>
+        <wheel_radius>0.15</wheel_radius>
+        <topic>model/security_robot/cmd_vel</topic>
+      </plugin>
     </model>
 
   </world>
