@@ -1,12 +1,62 @@
 import rclpy
 from rclpy.node import Node
+from std_msgs.msg import Bool
 import py_trees
-import time
+import random
+
+class CheckAnomaly(py_trees.behaviour.Behaviour):
+    def __init__(self, name):
+        super(CheckAnomaly, self).__init__(name)
+
+    def setup(self, **kwargs):
+        self.blackboard = py_trees.blackboard.Blackboard()
+
+    def update(self):
+        # Simulate sensor triggering with random probability
+        if random.random() < 0.05:  # 5% chance to trigger
+            self.blackboard.sensor_trigger = True
+
+        if self.blackboard.exists("sensor_trigger") and self.blackboard.sensor_trigger:
+            return py_trees.common.Status.SUCCESS
+        return py_trees.common.Status.FAILURE
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name, publisher):
+        super(ConsultGemini, self).__init__(name)
+        self.publisher = publisher
+        self.blackboard = py_trees.blackboard.Blackboard()
+
+    def initialise(self):
+        msg = Bool()
+        msg.data = True
+        self.publisher.publish(msg)
+        self.blackboard.result_received = False
+
+    def update(self):
+        # For simplicity in this mock simulation, we just return SUCCESS
+        # In a real scenario, we might wait until result_received is True
+        return py_trees.common.Status.SUCCESS
+
+class ExecuteContainment(py_trees.behaviour.Behaviour):
+    def __init__(self, name):
+        super(ExecuteContainment, self).__init__(name)
+        self.blackboard = py_trees.blackboard.Blackboard()
+
+    def update(self):
+        # Reset trigger unconditionally to prevent infinite loop
+        self.blackboard.sensor_trigger = False
+        return py_trees.common.Status.SUCCESS
 
 class BehaviorTreeNode(Node):
     def __init__(self):
         super().__init__('behavior_tree_node')
         self.get_logger().info('Initializing Behavior Tree...')
+
+        self.gemini_trigger_pub = self.create_publisher(
+            Bool,
+            '/consult_gemini_trigger',
+            10)
+
         self.root = self.create_behavior_tree()
         self.behaviour_tree = py_trees.trees.BehaviourTree(self.root)
         try:
@@ -24,13 +74,13 @@ class BehaviorTreeNode(Node):
         # Emergency Sequence
         emergency_seq = py_trees.composites.Sequence(name="Emergency Sequence", memory=True)
 
-        # Check for anomalies (Mock condition - always false for now unless we hook up a subscriber)
-        anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
+        anomaly_detected = CheckAnomaly(name="CheckAnomaly")
 
-        # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
+        consult_gemini = ConsultGemini(name="ConsultGemini", publisher=self.gemini_trigger_pub)
 
-        emergency_seq.add_children([anomaly_detected, consult_gemini])
+        execute_containment = ExecuteContainment(name="ExecuteContainment")
+
+        emergency_seq.add_children([anomaly_detected, consult_gemini, execute_containment])
 
         # Patrol Sequence
         patrol_seq = py_trees.composites.Sequence(name="Patrol Sequence", memory=True)
@@ -46,8 +96,6 @@ class BehaviorTreeNode(Node):
 
     def tick(self):
         self.behaviour_tree.tick()
-        # In a real application we would visualize or log the tree status
-        # print(py_trees.display.ascii_tree(self.root))
 
 def main(args=None):
     rclpy.init(args=args)

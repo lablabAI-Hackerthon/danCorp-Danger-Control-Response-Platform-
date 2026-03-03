@@ -22,6 +22,14 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.get_parameter_value().string_value = ''
+        return mock_param
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -31,6 +39,7 @@ sys.modules['rclpy.node'] = mock_rclpy_node
 
 sys.modules['sensor_msgs.msg'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
+sys.modules['geometry_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
 sys.modules['google'] = MagicMock()
@@ -43,6 +52,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    @patch.dict(os.environ, {"GOOGLE_API_KEY": "dummy_key"})
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
@@ -60,6 +70,7 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
+    @patch.dict(os.environ, {"GOOGLE_API_KEY": "dummy_key"})
     def test_consult_gemini_json_cleanup(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
@@ -76,6 +87,7 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
 
+    @patch.dict(os.environ, {"GOOGLE_API_KEY": "dummy_key"})
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
         agent.publisher_ = MagicMock()
@@ -95,6 +107,24 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    @patch.dict(os.environ, {"GOOGLE_API_KEY": "dummy_key"})
+    def test_image_callback_processing_flag(self):
+        agent = ReasoningAgent()
+
+        # Test 1: processing is false
+        agent.processing = False
+        agent.latest_image = None
+        mock_msg = MagicMock()
+        agent.image_callback(mock_msg)
+        self.assertEqual(agent.latest_image, mock_msg)
+
+        # Test 2: processing is true
+        agent.processing = True
+        agent.latest_image = None
+        mock_msg2 = MagicMock()
+        agent.image_callback(mock_msg2)
+        self.assertIsNone(agent.latest_image)
 
 if __name__ == '__main__':
     unittest.main()
