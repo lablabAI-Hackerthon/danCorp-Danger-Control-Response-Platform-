@@ -23,10 +23,8 @@ We use a Behavior Tree (implemented with `py_trees`) to manage the robot's state
     *   **Emergency Sequence** (Sequence)
         *   `Anomaly Detected?` (Condition)
         *   `Consult_Gemini` (Action)
-        *   `Threat Confirmed?` (Condition)
         *   `Execute_Containment` (Action)
     *   **Patrol Sequence** (Sequence)
-        *   `Is Battery Low?` (Condition - Inverted)
         *   `Patrol Waypoints` (Action)
     *   **Idle** (Action)
 
@@ -60,6 +58,7 @@ See `dangcorp/reasoning_agent.py` for the complete implementation.
 *   **Hydro Spray (Fire):** We use a particle emitter attached to the robot's end-effector. When the "Hydro Spray" action is triggered, we publish a message to enable the emitter, creating a visual spray effect.
 *   **Locking Doors:** Doors are models with a visual plugin. When the "Lock" command is received, the plugin changes the door frame's color to **Red** and sets the joint velocity limit to 0 (effectively locking it).
 *   **Gas Leak:** A visual "green cloud" model represents gas. When the valve is closed, this model is hidden or scaled down to zero.
+*   **Electrical Fault:** A particle emitter triggers sparks near the simulated electrical box. When the "cut power" action is issued, the emitter disables.
 
 ## 5. The "SURGE" Pitch Narrative
 
