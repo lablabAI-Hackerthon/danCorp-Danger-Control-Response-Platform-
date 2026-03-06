@@ -63,7 +63,7 @@ class ReasoningAgent(Node):
 
         system_prompt = (
             "You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. "
-            "Return ONLY JSON: {'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}."
+            "Return ONLY JSON: `{'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}`."
         )
 
         try:
