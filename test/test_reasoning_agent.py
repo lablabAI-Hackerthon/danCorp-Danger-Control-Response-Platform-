@@ -22,6 +22,14 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, default_value):
+        pass
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.get_parameter_value().string_value = ''
+        return mock_param
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class

@@ -1,6 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
+from geometry_msgs.msg import Twist
 import json
 
 class ActionController(Node):
@@ -11,7 +12,10 @@ class ActionController(Node):
             '/robot/command',
             self.command_callback,
             10)
+        self.cmd_vel_pub = self.create_publisher(Twist, '/model/security_robot/cmd_vel', 10)
         self.get_logger().info('Action Controller Started. Waiting for commands...')
+
+        self.allowlist = ['spray', 'lock', 'cut power', 'close valve']
 
     def command_callback(self, msg):
         try:
@@ -25,19 +29,33 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
+        action_lower = action.lower()
+        if not any(allowed in action_lower for allowed in self.allowlist):
+            self.get_logger().error(f"Action '{action}' is not in the allowlist. Ignoring.")
+            return
+
         self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
 
+        # Halt the robot before action
+        twist_msg = Twist()
+        twist_msg.linear.x = 0.0
+        twist_msg.linear.y = 0.0
+        twist_msg.linear.z = 0.0
+        twist_msg.angular.x = 0.0
+        twist_msg.angular.y = 0.0
+        twist_msg.angular.z = 0.0
+        self.cmd_vel_pub.publish(twist_msg)
+        self.get_logger().info("--> Halted robot movement")
+
         # Simulation Logic Placeholders
-        if "spray" in action.lower():
+        if "spray" in action_lower:
             self.get_logger().info("--> Activating Hydro Spray (Particle Emitter ON)")
-        elif "lock" in action.lower():
+        elif "lock" in action_lower:
             self.get_logger().info("--> Locking all doors (Joint Velocity = 0, Color = RED)")
-        elif "cut power" in action.lower():
+        elif "cut power" in action_lower:
             self.get_logger().info("--> Smart Breaker Triggered: Power OFF")
-        elif "close valve" in action.lower():
+        elif "close valve" in action_lower:
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
-        else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
 
 def main(args=None):
     rclpy.init(args=args)
