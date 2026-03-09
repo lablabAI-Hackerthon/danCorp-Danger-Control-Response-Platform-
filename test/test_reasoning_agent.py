@@ -16,6 +16,14 @@ class MockNode:
     def create_publisher(self, msg_type, topic, qos_profile):
         return MagicMock()
 
+    def declare_parameter(self, name, value=None):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.value = "mock_api_key"
+        return param_mock
+
     def get_logger(self):
         return self.logger
 
