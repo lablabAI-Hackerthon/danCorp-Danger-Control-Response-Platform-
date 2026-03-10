@@ -9,6 +9,16 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.parameters = {}
+
+    def declare_parameter(self, name, default_value):
+        self.parameters[name] = default_value
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        # Return a mock value for string_value
+        param_mock.get_parameter_value().string_value = self.parameters.get(name, "")
+        return param_mock
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -61,12 +71,14 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertEqual(result['type'], 'fire')
 
     def test_consult_gemini_json_cleanup(self):
+        # We removed the manual markdown cleanup, so this test should now just
+        # ensure that it can parse regular JSON as returned by the updated model config
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response (native JSON due to response_mime_type)
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
