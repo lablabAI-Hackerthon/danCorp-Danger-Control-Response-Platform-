@@ -19,7 +19,7 @@ class CloudReporter(Node):
             if data.get('threat_detected'):
                 self.send_alert(data)
         except json.JSONDecodeError:
-            pass
+            self.get_logger().error('Failed to decode command JSON')
 
     def send_alert(self, data):
         threat_type = data.get('type')
