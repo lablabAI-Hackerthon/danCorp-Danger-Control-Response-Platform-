@@ -9,6 +9,7 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.parameters = {}
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -21,6 +22,15 @@ class MockNode:
 
     def destroy_node(self):
         pass
+
+    def declare_parameter(self, name, default_value):
+        self.parameters[name] = default_value
+        return MagicMock()
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.get_parameter_value().string_value = self.parameters.get(name, "")
+        return mock_param
 
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
@@ -61,12 +71,15 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertEqual(result['type'], 'fire')
 
     def test_consult_gemini_json_cleanup(self):
+        # We no longer manually clean up JSON strings in the actual code,
+        # but the JSON response might still have whitespace or extra quotes sometimes.
+        # This test ensures `json.loads` handles the expected native JSON output format correctly.
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response returning native JSON (without markdown codeblocks)
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
