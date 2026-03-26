@@ -4,40 +4,74 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 from cv_bridge import CvBridge
 import cv2
+from std_msgs.msg import Bool
 import json
 import os
+import threading
 import google.generativeai as genai
 from PIL import Image as PILImage
-
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
 
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
+        self.declare_parameter('google_api_key', os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY"))
+        api_key = self.get_parameter('google_api_key').get_parameter_value().string_value
+
         self.subscription = self.create_subscription(
             Image,
             '/camera/image_raw',
             self.image_callback,
             10)
+        self.trigger_sub = self.create_subscription(
+            Bool,
+            '/consult_gemini_trigger',
+            self.trigger_callback,
+            10)
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
 
-        # Configure Gemini
         self.model = None
-        try:
-            genai.configure(api_key=API_KEY)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
-            self.get_logger().info('Gemini configured successfully.')
-        except Exception as e:
-            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+        self.triggered = False
+        self.processing = False
+        self.lock = threading.Lock()
+
+        # Configure Gemini
+        if not api_key or api_key == "YOUR_API_KEY":
+            self.get_logger().error('Missing GOOGLE_API_KEY. Skipping Gemini initialization.')
+        else:
+            try:
+                genai.configure(api_key=api_key)
+                system_instruction = (
+                    "You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. "
+                    "Return ONLY JSON: {'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}."
+                )
+                self.model = genai.GenerativeModel(
+                    'gemini-1.5-flash',
+                    system_instruction=system_instruction,
+                    generation_config={"response_mime_type": "application/json"}
+                )
+                self.get_logger().info('Gemini configured successfully.')
+            except Exception as e:
+                self.get_logger().error(f'Gemini config failed: {e}')
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
 
+    def trigger_callback(self, msg):
+        if msg.data:
+            with self.lock:
+                self.triggered = True
+                self.get_logger().info('Trigger received. Waiting for next image...')
+
     def image_callback(self, msg):
+        with self.lock:
+            if not self.triggered or self.processing:
+                return
+            self.processing = True
+            self.triggered = False
+
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
+            self.reset_state()
             return
 
         try:
@@ -49,29 +83,29 @@ class ReasoningAgent(Node):
             rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
             pil_img = PILImage.fromarray(rgb_image)
 
-            # Consult Gemini
-            response = self.consult_gemini(pil_img)
-
-            if response:
-                self.process_decision(response)
+            # Offload to background thread
+            threading.Thread(target=self.consult_gemini_thread, args=(pil_img,)).start()
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
+            self.reset_state()
+
+    def consult_gemini_thread(self, image):
+        response = self.consult_gemini(image)
+        if response:
+            self.process_decision(response)
+        self.reset_state()
+
+    def reset_state(self):
+        with self.lock:
+            self.processing = False
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
 
-        system_prompt = (
-            "You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. "
-            "Return ONLY JSON: {'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}."
-        )
-
         try:
-            response = self.model.generate_content([system_prompt, image])
+            response = self.model.generate_content([image])
             text_response = response.text
-
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
 
             self.get_logger().info(f"Gemini Raw Response: {text_response}")
 
