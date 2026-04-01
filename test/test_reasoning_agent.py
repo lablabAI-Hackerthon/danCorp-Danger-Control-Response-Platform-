@@ -9,6 +9,9 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
+        self.clock.now.return_value.nanoseconds = 0
+        self.params = {}
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -18,6 +21,18 @@ class MockNode:
 
     def get_logger(self):
         return self.logger
+
+    def declare_parameter(self, name, default_value):
+        self.params[name] = default_value
+        return MagicMock()
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.get_parameter_value().string_value = self.params.get(name)
+        return param_mock
+
+    def get_clock(self):
+        return self.clock
 
     def destroy_node(self):
         pass
@@ -66,7 +81,7 @@ class TestReasoningAgent(unittest.TestCase):
 
         # Mock Gemini response with markdown
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
