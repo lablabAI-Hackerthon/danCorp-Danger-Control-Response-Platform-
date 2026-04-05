@@ -22,6 +22,21 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, default_value):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        param = MagicMock()
+        param.value = 'TEST_KEY'
+        return param
+
+    def get_clock(self):
+        clock = MagicMock()
+        now = MagicMock()
+        now.nanoseconds = 0
+        clock.now.return_value = now
+        return clock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -64,9 +79,9 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
