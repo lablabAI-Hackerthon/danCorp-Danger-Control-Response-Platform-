@@ -1,7 +1,15 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
+from geometry_msgs.msg import Twist
 import json
+
+ALLOWED_ACTIONS = ['spray', 'lock', 'cut power', 'close valve']
+
+def sanitize_log_input(text):
+    if not isinstance(text, str):
+        return text
+    return text.replace('\n', ' ').replace('\r', ' ')
 
 class ActionController(Node):
     def __init__(self):
@@ -11,6 +19,7 @@ class ActionController(Node):
             '/robot/command',
             self.command_callback,
             10)
+        self.cmd_vel_publisher = self.create_publisher(Twist, '/model/security_robot/cmd_vel', 10)
         self.get_logger().info('Action Controller Started. Waiting for commands...')
 
     def command_callback(self, msg):
@@ -19,25 +28,37 @@ class ActionController(Node):
             action = command_data.get('action')
             threat_type = command_data.get('type')
 
-            if action:
-                self.execute_action(action, threat_type)
+            if action is not None:
+                if not isinstance(action, str):
+                    self.get_logger().error(f'Invalid action type: {type(action).__name__}')
+                    return
+
+                action_lower = action.lower()
+                if action_lower not in ALLOWED_ACTIONS:
+                    self.get_logger().error(f'Unauthorized action requested: {sanitize_log_input(action)}')
+                    return
+
+                self.execute_action(action_lower, threat_type)
         except json.JSONDecodeError:
             self.get_logger().error('Failed to decode command JSON')
 
-    def execute_action(self, action, threat_type):
-        self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
+    def execute_action(self, action_lower, threat_type):
+        self.get_logger().info(f"EXECUTING ACTION: {sanitize_log_input(action_lower)} for threat: {sanitize_log_input(str(threat_type))}")
+
+        # Halt the robot
+        twist_msg = Twist()
+        self.cmd_vel_publisher.publish(twist_msg)
+        self.get_logger().info("--> Halting robot (cmd_vel = 0)")
 
         # Simulation Logic Placeholders
-        if "spray" in action.lower():
+        if "spray" in action_lower:
             self.get_logger().info("--> Activating Hydro Spray (Particle Emitter ON)")
-        elif "lock" in action.lower():
+        elif "lock" in action_lower:
             self.get_logger().info("--> Locking all doors (Joint Velocity = 0, Color = RED)")
-        elif "cut power" in action.lower():
+        elif "cut power" in action_lower:
             self.get_logger().info("--> Smart Breaker Triggered: Power OFF")
-        elif "close valve" in action.lower():
+        elif "close valve" in action_lower:
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
-        else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
 
 def main(args=None):
     rclpy.init(args=args)
