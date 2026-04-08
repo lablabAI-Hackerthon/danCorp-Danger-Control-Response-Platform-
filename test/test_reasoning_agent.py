@@ -10,6 +10,21 @@ class MockNode:
         self.node_name = node_name
         self.logger = MagicMock()
 
+    def declare_parameter(self, name, default_value):
+        pass
+
+    def get_parameter(self, name):
+        param = MagicMock()
+        param.value = None
+        return param
+
+    def get_clock(self):
+        clock = MagicMock()
+        now_time = MagicMock()
+        now_time.nanoseconds = 0
+        clock.now.return_value = now_time
+        return clock
+
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
 
@@ -43,51 +58,51 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
-    def test_consult_gemini_success(self):
-        agent = ReasoningAgent()
-        # Overwrite the model created in __init__ with a fresh mock we control
-        agent.model = MagicMock()
+    def setUp(self):
+        os.environ["GOOGLE_API_KEY"] = "fake_key"
+        self.agent = ReasoningAgent()
 
-        # Mock Gemini response
+    def test_consult_gemini_success(self):
+        self.agent.model = MagicMock()
+
+        # Mock Gemini response natively formatted as raw JSON string
         mock_response = MagicMock()
         mock_response.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.95}'
-        agent.model.generate_content.return_value = mock_response
+        self.agent.model.generate_content.return_value = mock_response
 
         # Test method
-        result = agent.consult_gemini(MagicMock())
+        result = self.agent.consult_gemini(MagicMock())
 
         self.assertIsNotNone(result)
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
+    def test_consult_gemini_json_native(self):
+        self.agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Ensure no manual markdown cleanup is expected
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
+        self.agent.model.generate_content.return_value = mock_response
 
         # Test method
-        result = agent.consult_gemini(MagicMock())
+        result = self.agent.consult_gemini(MagicMock())
 
         self.assertIsNotNone(result)
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
 
     def test_process_decision_threat(self):
-        agent = ReasoningAgent()
-        agent.publisher_ = MagicMock()
+        self.agent.publisher_ = MagicMock()
 
         data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}
-        agent.process_decision(data)
+        self.agent.process_decision(data)
 
         # Verify publish called
-        agent.publisher_.publish.assert_called_once()
+        self.agent.publisher_.publish.assert_called_once()
 
         # Check the payload
-        args, _ = agent.publisher_.publish.call_args
+        args, _ = self.agent.publisher_.publish.call_args
         msg = args[0]
 
         # msg is an instance of std_msgs.msg.String (which is a Mock)
