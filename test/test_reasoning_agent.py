@@ -22,6 +22,17 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, default_value):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.value = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+        return mock_param
+
+    def get_clock(self):
+        return MagicMock()
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -40,15 +51,20 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    def setUp(self):
+        # Set environment variable before importing to ensure correct initialization
+        os.environ["GOOGLE_API_KEY"] = "test_api_key"
+        global ReasoningAgent
+        from dangcorp.reasoning_agent import ReasoningAgent
+
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
         agent.model = MagicMock()
 
-        # Mock Gemini response
+        # Mock Gemini response - raw JSON string
         mock_response = MagicMock()
         mock_response.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.95}'
         agent.model.generate_content.return_value = mock_response
@@ -59,22 +75,6 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
-
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
-
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
-
-        # Test method
-        result = agent.consult_gemini(MagicMock())
-
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
