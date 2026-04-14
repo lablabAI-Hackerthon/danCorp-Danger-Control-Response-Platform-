@@ -19,6 +19,21 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def declare_parameter(self, name, default_value=None):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.value = "test_key"
+        return mock_param
+
+    def get_clock(self):
+        mock_clock = MagicMock()
+        mock_time = MagicMock()
+        mock_time.nanoseconds = 0
+        mock_clock.now.return_value = mock_time
+        return mock_clock
+
     def destroy_node(self):
         pass
 
@@ -43,6 +58,9 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    def setUp(self):
+        os.environ["GOOGLE_API_KEY"] = "test_api_key"
+
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
@@ -60,13 +78,13 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
+    def test_consult_gemini_json_parsing(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response natively sending raw JSON string
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
