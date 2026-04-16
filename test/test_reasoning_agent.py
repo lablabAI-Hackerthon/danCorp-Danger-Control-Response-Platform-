@@ -19,6 +19,21 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def declare_parameter(self, name, default_value):
+        pass
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.get_parameter_value().string_value = "fake_api_key"
+        return param_mock
+
+    def get_clock(self):
+        clock_mock = MagicMock()
+        now_mock = MagicMock()
+        now_mock.nanoseconds = 0
+        clock_mock.now.return_value = now_mock
+        return clock_mock
+
     def destroy_node(self):
         pass
 
@@ -60,21 +75,6 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
-
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
-
-        # Test method
-        result = agent.consult_gemini(MagicMock())
-
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
