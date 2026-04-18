@@ -19,6 +19,21 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.get_parameter_value().string_value = 'DUMMY_KEY'
+        return param_mock
+
+    def get_clock(self):
+        clock_mock = MagicMock()
+        now_mock = MagicMock()
+        now_mock.nanoseconds = 0
+        clock_mock.now.return_value = now_mock
+        return clock_mock
+
     def destroy_node(self):
         pass
 
@@ -64,9 +79,9 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response returning raw JSON since we use response_mime_type
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
