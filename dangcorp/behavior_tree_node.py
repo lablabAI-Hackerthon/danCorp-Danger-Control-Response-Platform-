@@ -2,11 +2,74 @@ import rclpy
 from rclpy.node import Node
 import py_trees
 import time
+import random
+from std_msgs.msg import Bool
+
+class CheckAnomaly(py_trees.behaviour.Behaviour):
+    def __init__(self, name="Check Anomaly"):
+        super().__init__(name)
+        self.blackboard = py_trees.blackboard.Blackboard()
+
+    def update(self):
+        sensor_trigger = self.blackboard.get("sensor_trigger")
+
+        # Simulate a random anomaly trigger if not already set
+        if sensor_trigger is None:
+            sensor_trigger = random.random() < 0.05
+            self.blackboard.set("sensor_trigger", sensor_trigger)
+
+        if sensor_trigger:
+            return py_trees.common.Status.SUCCESS
+        return py_trees.common.Status.FAILURE
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name="Consult Gemini"):
+        super().__init__(name)
+        self.blackboard = py_trees.blackboard.Blackboard()
+
+    def setup(self, **kwargs):
+        # We need a reference to the ROS 2 node, pass it through blackboard
+        self.node = self.blackboard.get("ros2_node")
+        self.publisher = self.node.create_publisher(Bool, '/consult_gemini_trigger', 10)
+
+    def initialise(self):
+        self.blackboard.set("result_received", False)
+        self.start_time = time.time()
+
+        # Trigger Gemini consultation
+        msg = Bool()
+        msg.data = True
+        self.publisher.publish(msg)
+
+    def update(self):
+        if self.blackboard.get("result_received"):
+            return py_trees.common.Status.SUCCESS
+
+        # Timeout after 10 seconds
+        if time.time() - self.start_time > 10.0:
+            return py_trees.common.Status.FAILURE
+
+        return py_trees.common.Status.RUNNING
+
+class ExecuteContainment(py_trees.behaviour.Behaviour):
+    def __init__(self, name="Execute Containment"):
+        super().__init__(name)
+        self.blackboard = py_trees.blackboard.Blackboard()
+
+    def update(self):
+        # Reset the anomaly trigger so we don't loop infinitely
+        self.blackboard.set("sensor_trigger", False)
+        return py_trees.common.Status.SUCCESS
 
 class BehaviorTreeNode(Node):
     def __init__(self):
         super().__init__('behavior_tree_node')
         self.get_logger().info('Initializing Behavior Tree...')
+
+        # Setup blackboard to pass node reference
+        self.blackboard = py_trees.blackboard.Blackboard()
+        self.blackboard.set("ros2_node", self)
+
         self.root = self.create_behavior_tree()
         self.behaviour_tree = py_trees.trees.BehaviourTree(self.root)
         try:
@@ -24,13 +87,11 @@ class BehaviorTreeNode(Node):
         # Emergency Sequence
         emergency_seq = py_trees.composites.Sequence(name="Emergency Sequence", memory=True)
 
-        # Check for anomalies (Mock condition - always false for now unless we hook up a subscriber)
-        anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
+        anomaly_detected = CheckAnomaly(name="Anomaly Detected?")
+        consult_gemini = ConsultGemini(name="Consult_Gemini")
+        execute_containment = ExecuteContainment(name="Execute_Containment")
 
-        # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
-
-        emergency_seq.add_children([anomaly_detected, consult_gemini])
+        emergency_seq.add_children([anomaly_detected, consult_gemini, execute_containment])
 
         # Patrol Sequence
         patrol_seq = py_trees.composites.Sequence(name="Patrol Sequence", memory=True)
