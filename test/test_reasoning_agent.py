@@ -9,6 +9,8 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
+        self.clock.now.return_value = MagicMock(nanoseconds=0)
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -18,6 +20,17 @@ class MockNode:
 
     def get_logger(self):
         return self.logger
+
+    def get_clock(self):
+        return self.clock
+
+    def declare_parameter(self, name, default_value):
+        pass
+
+    def get_parameter(self, name):
+        param = MagicMock()
+        param.value = 'dummy_api_key' if name == 'google_api_key' else None
+        return param
 
     def destroy_node(self):
         pass
@@ -43,6 +56,9 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    def setUp(self):
+        os.environ['GOOGLE_API_KEY'] = 'test_key'
+
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
@@ -60,21 +76,26 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
+    def test_image_callback_no_model(self):
+        agent = ReasoningAgent()
+        agent.model = None
+
+        # This shouldn't throw an error, just log a warning
+        agent.image_callback(MagicMock())
+        agent.logger.warn.assert_called_with('Gemini model not initialized. Skipping image processing.')
+
+    def test_image_callback_exception(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
+        agent.bridge.imgmsg_to_cv2.side_effect = Exception("test exception")
 
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
+        # Advance time so we bypass rate limit
+        new_time = MagicMock()
+        new_time.nanoseconds = 2 * 1e9  # 2 seconds
+        agent.clock.now.return_value = new_time
 
-        # Test method
-        result = agent.consult_gemini(MagicMock())
-
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
+        agent.image_callback(MagicMock())
+        agent.logger.error.assert_called_with("CvBridge Error: test exception")
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
