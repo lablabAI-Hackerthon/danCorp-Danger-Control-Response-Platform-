@@ -9,10 +9,6 @@ import os
 import google.generativeai as genai
 from PIL import Image as PILImage
 
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
-
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
@@ -24,14 +20,27 @@ class ReasoningAgent(Node):
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
 
+        # Rate limiting
+        self.last_process_time = self.get_clock().now()
+        self.min_process_interval = 1.0  # seconds
+
         # Configure Gemini
+        self.declare_parameter('google_api_key', os.environ.get('GOOGLE_API_KEY', 'YOUR_API_KEY'))
+        api_key = self.get_parameter('google_api_key').value
+
         self.model = None
-        try:
-            genai.configure(api_key=API_KEY)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
-            self.get_logger().info('Gemini configured successfully.')
-        except Exception as e:
-            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+        if api_key and api_key != 'YOUR_API_KEY':
+            try:
+                genai.configure(api_key=api_key)
+                self.model = genai.GenerativeModel(
+                    'gemini-1.5-flash',
+                    generation_config={"response_mime_type": "application/json"}
+                )
+                self.get_logger().info('Gemini configured successfully.')
+            except Exception as e:
+                self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+        else:
+            self.get_logger().error('Google API Key not set. Model will not be initialized.')
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
 
@@ -40,9 +49,20 @@ class ReasoningAgent(Node):
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
 
+        now = self.get_clock().now()
+        dt = (now.nanoseconds - self.last_process_time.nanoseconds) / 1e9
+        if dt < self.min_process_interval:
+            return
+
+        self.last_process_time = now
+
         try:
             # Convert ROS Image to OpenCV image
-            cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            try:
+                cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            except Exception as cv_e:
+                self.get_logger().error(f"CvBridge Error: {str(cv_e)}")
+                return
 
             # Prepare image for Gemini (needs PIL or bytes)
             # Convert BGR to RGB
@@ -69,10 +89,6 @@ class ReasoningAgent(Node):
         try:
             response = self.model.generate_content([system_prompt, image])
             text_response = response.text
-
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
-
             self.get_logger().info(f"Gemini Raw Response: {text_response}")
 
             return json.loads(text_response)
