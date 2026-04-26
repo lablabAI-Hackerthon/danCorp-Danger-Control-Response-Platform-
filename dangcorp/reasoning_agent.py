@@ -1,7 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from cv_bridge import CvBridge
 import cv2
 import json
@@ -9,36 +9,65 @@ import os
 import google.generativeai as genai
 from PIL import Image as PILImage
 
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
-
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
-        self.subscription = self.create_subscription(
+        self.image_sub = self.create_subscription(
             Image,
             '/camera/image_raw',
             self.image_callback,
             10)
+        self.trigger_sub = self.create_subscription(
+            Bool,
+            '/consult_gemini_trigger',
+            self.trigger_callback,
+            10)
+
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
 
+        self.declare_parameter('google_api_key', os.environ.get('GOOGLE_API_KEY', 'YOUR_API_KEY'))
+        api_key = self.get_parameter('google_api_key').get_parameter_value().string_value
+
+        self.last_process_time = None
+        self.min_process_interval = 1.0  # seconds
+        self.latest_image = None
+        self.trigger_active = False
+
         # Configure Gemini
         self.model = None
-        try:
-            genai.configure(api_key=API_KEY)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
-            self.get_logger().info('Gemini configured successfully.')
-        except Exception as e:
-            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+        if not api_key or api_key == 'YOUR_API_KEY':
+            self.get_logger().error('Gemini API key is missing or invalid. Ensure GOOGLE_API_KEY is set.')
+        else:
+            try:
+                genai.configure(api_key=api_key)
+                self.model = genai.GenerativeModel(
+                    'gemini-1.5-flash',
+                    generation_config={"response_mime_type": "application/json"}
+                )
+                self.get_logger().info('Gemini configured successfully.')
+            except Exception as e:
+                self.get_logger().warn(f'Gemini configuration failed: {e}')
 
-        self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
+        self.get_logger().info('Reasoning Agent Node Started. Waiting for triggers...')
+
+    def trigger_callback(self, msg):
+        if msg.data:
+            self.trigger_active = True
+            self.get_logger().info('Received trigger to consult Gemini.')
 
     def image_callback(self, msg):
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
+
+        current_time = self.get_clock().now()
+        if self.last_process_time:
+            time_diff = (current_time.nanoseconds - self.last_process_time.nanoseconds) / 1e9
+            if time_diff < self.min_process_interval:
+                return
+
+        self.last_process_time = current_time
 
         try:
             # Convert ROS Image to OpenCV image
@@ -47,13 +76,14 @@ class ReasoningAgent(Node):
             # Prepare image for Gemini (needs PIL or bytes)
             # Convert BGR to RGB
             rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
-            pil_img = PILImage.fromarray(rgb_image)
+            self.latest_image = PILImage.fromarray(rgb_image)
 
-            # Consult Gemini
-            response = self.consult_gemini(pil_img)
+            if self.trigger_active and self.latest_image:
+                self.trigger_active = False # Reset trigger
+                response = self.consult_gemini(self.latest_image)
 
-            if response:
-                self.process_decision(response)
+                if response:
+                    self.process_decision(response)
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
@@ -61,17 +91,11 @@ class ReasoningAgent(Node):
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
 
-        system_prompt = (
-            "You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. "
-            "Return ONLY JSON: {'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}."
-        )
+        system_prompt = "You are a safety robot. Analyze this image for [fire, weapon, gas, sparks]. Return ONLY JSON: {'threat_detected': bool, 'type': str, 'action': str, 'confidence': float}."
 
         try:
             response = self.model.generate_content([system_prompt, image])
             text_response = response.text
-
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
 
             self.get_logger().info(f"Gemini Raw Response: {text_response}")
 
