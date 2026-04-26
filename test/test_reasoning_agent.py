@@ -16,6 +16,21 @@ class MockNode:
     def create_publisher(self, msg_type, topic, qos_profile):
         return MagicMock()
 
+    def declare_parameter(self, name, default):
+        pass
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.get_parameter_value().string_value = "YOUR_API_KEY"
+        return param_mock
+
+    def get_clock(self):
+        clock_mock = MagicMock()
+        time_mock = MagicMock()
+        time_mock.nanoseconds = 1000000000 # 1 sec
+        clock_mock.now.return_value = time_mock
+        return clock_mock
+
     def get_logger(self):
         return self.logger
 
@@ -64,9 +79,9 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response (now raw json)
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
@@ -75,6 +90,19 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
+
+    def test_image_callback_no_model(self):
+        agent = ReasoningAgent()
+        agent.model = None
+        agent.image_callback(MagicMock())
+        agent.get_logger().warn.assert_called_with('Gemini model not initialized. Skipping image processing.')
+
+    def test_image_callback_exception(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent.bridge.imgmsg_to_cv2.side_effect = Exception("OpenCV Error")
+        agent.image_callback(MagicMock())
+        agent.get_logger().error.assert_called_with('Error processing image: OpenCV Error')
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
