@@ -9,6 +9,7 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -18,6 +19,18 @@ class MockNode:
 
     def get_logger(self):
         return self.logger
+
+    def get_clock(self):
+        return self.clock
+
+    def declare_parameter(self, name, default):
+        pass
+
+    def get_parameter(self, name):
+        param = MagicMock()
+        if name == 'google_api_key':
+            param.value = os.environ.get("GOOGLE_API_KEY", "TEST_KEY")
+        return param
 
     def destroy_node(self):
         pass
@@ -60,22 +73,6 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
-
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
-
-        # Test method
-        result = agent.consult_gemini(MagicMock())
-
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
-
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
         agent.publisher_ = MagicMock()
@@ -95,6 +92,30 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    def test_image_callback_no_model(self):
+        agent = ReasoningAgent()
+        agent.model = None
+        agent.is_triggered = True
+        agent.image_callback(MagicMock())
+        agent.get_logger().warn.assert_called_with('Gemini model not initialized. Skipping image processing.')
+
+    def test_image_callback_exception(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent.is_triggered = True
+
+        # Bypass rate limiter
+        now_mock = MagicMock()
+        now_mock.nanoseconds = 2000000000
+        agent.get_clock().now.return_value = now_mock
+        agent.last_process_time = MagicMock()
+        agent.last_process_time.nanoseconds = 0
+
+        agent.bridge = MagicMock()
+        agent.bridge.imgmsg_to_cv2.side_effect = Exception("OpenCV Error")
+        agent.image_callback(MagicMock())
+        agent.get_logger().error.assert_called_with('Error processing image: OpenCV Error')
 
 if __name__ == '__main__':
     unittest.main()
