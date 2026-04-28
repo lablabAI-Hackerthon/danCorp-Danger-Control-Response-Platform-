@@ -3,6 +3,11 @@ from rclpy.node import Node
 from std_msgs.msg import String
 import json
 
+def sanitize_log_input(text):
+    if not isinstance(text, str):
+        return text
+    return text.replace('\n', ' ').replace('\r', ' ')
+
 class ActionController(Node):
     def __init__(self):
         super().__init__('action_controller')
@@ -25,19 +30,23 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
-        self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
+        safe_action = sanitize_log_input(str(action))
+        safe_threat = sanitize_log_input(str(threat_type))
+
+        self.get_logger().info(f"EXECUTING ACTION: {safe_action} for threat: {safe_threat}")
 
         # Simulation Logic Placeholders
-        if "spray" in action.lower():
+        lower_action = safe_action.lower()
+        if "spray" in lower_action:
             self.get_logger().info("--> Activating Hydro Spray (Particle Emitter ON)")
-        elif "lock" in action.lower():
+        elif "lock" in lower_action:
             self.get_logger().info("--> Locking all doors (Joint Velocity = 0, Color = RED)")
-        elif "cut power" in action.lower():
+        elif "cut power" in lower_action:
             self.get_logger().info("--> Smart Breaker Triggered: Power OFF")
-        elif "close valve" in action.lower():
+        elif "close valve" in lower_action:
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
         else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
+            self.get_logger().info(f"--> Generic Action Triggered: {safe_action}")
 
 def main(args=None):
     rclpy.init(args=args)
