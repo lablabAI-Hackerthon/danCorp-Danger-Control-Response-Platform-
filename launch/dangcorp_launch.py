@@ -27,4 +27,25 @@ def generate_launch_description():
             name='behavior_tree_node',
             output='screen'
         ),
+        Node(
+            package='ros_gz_bridge',
+            executable='parameter_bridge',
+            name='ros_gz_bridge_camera',
+            arguments=['/camera/image_raw@sensor_msgs/msg/Image@ignition.msgs.Image'],
+            output='screen'
+        ),
+        Node(
+            package='ros_gz_bridge',
+            executable='parameter_bridge',
+            name='ros_gz_bridge_cmd_vel',
+            arguments=['/model/security_robot/cmd_vel@geometry_msgs/msg/Twist]ignition.msgs.Twist'],
+            output='screen'
+        ),
+        Node(
+            package='ros_gz_bridge',
+            executable='parameter_bridge',
+            name='ros_gz_bridge_clock',
+            arguments=['/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock'],
+            output='screen'
+        ),
     ])

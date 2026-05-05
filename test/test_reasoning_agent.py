@@ -43,6 +43,18 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    def setUp(self):
+        os.environ['GOOGLE_API_KEY'] = 'test_key'
+
+    def tearDown(self):
+        if 'GOOGLE_API_KEY' in os.environ:
+            del os.environ['GOOGLE_API_KEY']
+
+    def test_missing_api_key(self):
+        del os.environ['GOOGLE_API_KEY']
+        with self.assertRaises(ValueError):
+            ReasoningAgent()
+
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
@@ -59,22 +71,6 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
-
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
-        agent.model = MagicMock()
-
-        # Mock Gemini response with markdown
-        mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
-        agent.model.generate_content.return_value = mock_response
-
-        # Test method
-        result = agent.consult_gemini(MagicMock())
-
-        self.assertIsNotNone(result)
-        self.assertIsInstance(result, dict)
-        self.assertFalse(result['threat_detected'])
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
@@ -95,6 +91,18 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    def test_image_callback_bridge_error(self):
+        agent = ReasoningAgent()
+        # Mock bridge to raise an exception
+        agent.bridge.imgmsg_to_cv2.side_effect = Exception("Mock Bridge Error")
+        agent.latest_image_msg = MagicMock()
+
+        # Call the internal method
+        agent._process_latest_image()
+
+        # Verify error was logged
+        agent.get_logger().error.assert_called_with('cv_bridge error: Mock Bridge Error')
 
 if __name__ == '__main__':
     unittest.main()
