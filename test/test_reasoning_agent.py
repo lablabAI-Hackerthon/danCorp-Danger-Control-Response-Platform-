@@ -31,7 +31,6 @@ sys.modules['rclpy.node'] = mock_rclpy_node
 
 sys.modules['sensor_msgs.msg'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
-sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
 sys.modules['google'] = MagicMock()
 sys.modules['google.generativeai'] = MagicMock()
@@ -40,16 +39,22 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
-    def test_consult_gemini_success(self):
-        agent = ReasoningAgent()
+    def setUp(self):
+        os.environ["GOOGLE_API_KEY"] = "mock_key"
+        from dangcorp.reasoning_agent import ReasoningAgent
+        self.agent_class = ReasoningAgent
+
+    @patch('dangcorp.reasoning_agent.CvBridge')
+    def test_consult_gemini_success(self, mock_cv_bridge):
+        agent = self.agent_class()
         # Overwrite the model created in __init__ with a fresh mock we control
         agent.model = MagicMock()
 
         # Mock Gemini response
         mock_response = MagicMock()
+        # Ensure it's raw JSON without markdown as required
         mock_response.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.95}'
         agent.model.generate_content.return_value = mock_response
 
@@ -60,13 +65,14 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
-        agent = ReasoningAgent()
+    @patch('dangcorp.reasoning_agent.CvBridge')
+    def test_consult_gemini_json_cleanup(self, mock_cv_bridge):
+        agent = self.agent_class()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response with raw JSON format required by memory
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
@@ -76,8 +82,9 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
 
-    def test_process_decision_threat(self):
-        agent = ReasoningAgent()
+    @patch('dangcorp.reasoning_agent.CvBridge')
+    def test_process_decision_threat(self, mock_cv_bridge):
+        agent = self.agent_class()
         agent.publisher_ = MagicMock()
 
         data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}

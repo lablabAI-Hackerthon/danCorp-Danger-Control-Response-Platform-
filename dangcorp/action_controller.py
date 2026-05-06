@@ -2,6 +2,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
 import json
+from dangcorp.utils import sanitize_log_input
 
 class ActionController(Node):
     def __init__(self):
@@ -25,7 +26,9 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
-        self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
+        sanitized_action = sanitize_log_input(action)
+        sanitized_threat = sanitize_log_input(threat_type)
+        self.get_logger().info(f"EXECUTING ACTION: {sanitized_action} for threat: {sanitized_threat}")
 
         # Simulation Logic Placeholders
         if "spray" in action.lower():
