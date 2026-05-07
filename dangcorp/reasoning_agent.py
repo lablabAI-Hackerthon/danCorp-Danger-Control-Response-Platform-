@@ -8,10 +8,8 @@ import json
 import os
 import google.generativeai as genai
 from PIL import Image as PILImage
-
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+import concurrent.futures
+import threading
 
 class ReasoningAgent(Node):
     def __init__(self):
@@ -24,11 +22,20 @@ class ReasoningAgent(Node):
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
 
+        self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self.lock = threading.Lock()
+        self._is_processing = False
+
         # Configure Gemini
+        api_key = os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            self.get_logger().error('GOOGLE_API_KEY environment variable is missing.')
+            raise ValueError('GOOGLE_API_KEY environment variable is missing.')
+
         self.model = None
         try:
-            genai.configure(api_key=API_KEY)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
+            genai.configure(api_key=api_key)
+            self.model = genai.GenerativeModel('gemini-1.5-flash', generation_config={"response_mime_type": "application/json"})
             self.get_logger().info('Gemini configured successfully.')
         except Exception as e:
             self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
@@ -40,6 +47,17 @@ class ReasoningAgent(Node):
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
 
+        acquired = self.lock.acquire(blocking=False)
+        if not acquired:
+            return
+
+        if self._is_processing:
+            self.lock.release()
+            return
+
+        self._is_processing = True
+        self.lock.release()
+
         try:
             # Convert ROS Image to OpenCV image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
@@ -49,14 +67,23 @@ class ReasoningAgent(Node):
             rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
             pil_img = PILImage.fromarray(rgb_image)
 
-            # Consult Gemini
-            response = self.consult_gemini(pil_img)
-
-            if response:
-                self.process_decision(response)
+            self.executor.submit(self._process_image_task, pil_img)
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
+            with self.lock:
+                self._is_processing = False
+
+    def _process_image_task(self, image):
+        try:
+            response = self.consult_gemini(image)
+            if response:
+                self.process_decision(response)
+        except Exception as e:
+            self.get_logger().error(f'Error processing image task: {str(e)}')
+        finally:
+            with self.lock:
+                self._is_processing = False
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
@@ -69,9 +96,6 @@ class ReasoningAgent(Node):
         try:
             response = self.model.generate_content([system_prompt, image])
             text_response = response.text
-
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
 
             self.get_logger().info(f"Gemini Raw Response: {text_response}")
 
@@ -90,6 +114,10 @@ class ReasoningAgent(Node):
             self.get_logger().info(f"Published Action: {data['action']}")
         else:
             self.get_logger().info("No threat detected.")
+
+    def destroy_node(self):
+        self.executor.shutdown(wait=True)
+        super().destroy_node()
 
 def main(args=None):
     rclpy.init(args=args)
