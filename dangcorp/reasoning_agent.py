@@ -1,17 +1,16 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from cv_bridge import CvBridge
 import cv2
 import json
 import os
 import google.generativeai as genai
 from PIL import Image as PILImage
-
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+from dangcorp.utils import sanitize_log_input
+import concurrent.futures
+import threading
 
 class ReasoningAgent(Node):
     def __init__(self):
@@ -21,42 +20,77 @@ class ReasoningAgent(Node):
             '/camera/image_raw',
             self.image_callback,
             10)
+        self.trigger_subscription = self.create_subscription(
+            Bool,
+            '/consult_gemini_trigger',
+            self.trigger_callback,
+            10)
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
 
+        # Threading for API calls
+        self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self.lock = threading.Lock()
+        self._is_processing = False
+        self._trigger_active = False
+
         # Configure Gemini
-        self.model = None
-        try:
-            genai.configure(api_key=API_KEY)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
-            self.get_logger().info('Gemini configured successfully.')
-        except Exception as e:
-            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+        api_key = os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            self.get_logger().error("GOOGLE_API_KEY environment variable is not set.")
+            raise ValueError("GOOGLE_API_KEY environment variable is not set.")
+
+        genai.configure(api_key=api_key)
+        self.model = genai.GenerativeModel(
+            'gemini-1.5-flash',
+            generation_config={"response_mime_type": "application/json"}
+        )
+        self.get_logger().info('Gemini configured successfully.')
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
+
+    def destroy_node(self):
+        self.executor.shutdown(wait=True)
+        super().destroy_node()
+
+    def trigger_callback(self, msg):
+        if msg.data:
+            self._trigger_active = True
 
     def image_callback(self, msg):
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
 
+        with self.lock:
+            if not self._trigger_active or self._is_processing:
+                return
+            self._is_processing = True
+            self._trigger_active = False
+
+        self.executor.submit(self._process_image_task, msg)
+
+    def _process_image_task(self, msg):
         try:
-            # Convert ROS Image to OpenCV image
-            cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            try:
+                # Convert ROS Image to OpenCV image
+                cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
 
-            # Prepare image for Gemini (needs PIL or bytes)
-            # Convert BGR to RGB
-            rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
-            pil_img = PILImage.fromarray(rgb_image)
+                # Prepare image for Gemini (needs PIL or bytes)
+                # Convert BGR to RGB
+                rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
+                pil_img = PILImage.fromarray(rgb_image)
 
-            # Consult Gemini
-            response = self.consult_gemini(pil_img)
+                # Consult Gemini
+                response = self.consult_gemini(pil_img)
 
-            if response:
-                self.process_decision(response)
-
-        except Exception as e:
-            self.get_logger().error(f'Error processing image: {str(e)}')
+                if response:
+                    self.process_decision(response)
+            except Exception as e:
+                self.get_logger().error(f'Error processing image: {str(e)}')
+        finally:
+            with self.lock:
+                self._is_processing = False
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
@@ -70,10 +104,8 @@ class ReasoningAgent(Node):
             response = self.model.generate_content([system_prompt, image])
             text_response = response.text
 
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
-
-            self.get_logger().info(f"Gemini Raw Response: {text_response}")
+            sanitized_response = sanitize_log_input(text_response)
+            self.get_logger().info(f"Gemini Raw Response: {sanitized_response}")
 
             return json.loads(text_response)
         except Exception as e:
@@ -82,12 +114,14 @@ class ReasoningAgent(Node):
 
     def process_decision(self, data):
         if data.get('threat_detected'):
-            self.get_logger().warn(f"THREAT DETECTED: {data['type']} (Confidence: {data['confidence']})")
+            threat_type = sanitize_log_input(data.get('type', 'Unknown'))
+            action = sanitize_log_input(data.get('action', 'Unknown'))
+            self.get_logger().warn(f"THREAT DETECTED: {threat_type} (Confidence: {data.get('confidence', 0.0)})")
 
             action_msg = String()
             action_msg.data = json.dumps(data)
             self.publisher_.publish(action_msg)
-            self.get_logger().info(f"Published Action: {data['action']}")
+            self.get_logger().info(f"Published Action: {action}")
         else:
             self.get_logger().info("No threat detected.")
 

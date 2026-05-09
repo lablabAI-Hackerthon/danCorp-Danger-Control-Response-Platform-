@@ -2,6 +2,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
 import json
+from dangcorp.utils import sanitize_log_input
 
 class ActionController(Node):
     def __init__(self):
@@ -25,7 +26,9 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
-        self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
+        sanitized_action = sanitize_log_input(action)
+        sanitized_threat_type = sanitize_log_input(threat_type)
+        self.get_logger().info(f"EXECUTING ACTION: {sanitized_action} for threat: {sanitized_threat_type}")
 
         # Simulation Logic Placeholders
         if "spray" in action.lower():
@@ -37,7 +40,7 @@ class ActionController(Node):
         elif "close valve" in action.lower():
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
         else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
+            self.get_logger().info(f"--> Generic Action Triggered: {sanitized_action}")
 
 def main(args=None):
     rclpy.init(args=args)
