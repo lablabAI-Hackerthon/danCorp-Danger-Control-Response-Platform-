@@ -22,6 +22,19 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, value=None, descriptor=None):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        return MagicMock()
+
+    def get_clock(self):
+        mock_clock = MagicMock()
+        mock_time = MagicMock()
+        mock_time.nanoseconds = 0
+        mock_clock.now.return_value = mock_time
+        return mock_clock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -43,6 +56,16 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    def setUp(self):
+        self.original_api_key = os.environ.get("GOOGLE_API_KEY")
+        os.environ["GOOGLE_API_KEY"] = "MOCK_API_KEY_FOR_TESTING"
+
+    def tearDown(self):
+        if self.original_api_key is not None:
+            os.environ["GOOGLE_API_KEY"] = self.original_api_key
+        else:
+            del os.environ["GOOGLE_API_KEY"]
+
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
@@ -64,9 +87,9 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response with raw JSON since we are switching to response_mime_type="application/json"
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
