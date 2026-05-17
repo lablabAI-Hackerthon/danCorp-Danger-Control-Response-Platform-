@@ -22,8 +22,22 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, default_value):
+        pass
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.value = 1.0
+        return param_mock
+
+    def get_clock(self):
+        clock_mock = MagicMock()
+        clock_mock.now.return_value = MagicMock(nanoseconds=1000000000)
+        return clock_mock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
+sys.modules['rclpy.time'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
@@ -40,6 +54,8 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+# Set env var before importing to avoid import error if it is missing
+os.environ["GOOGLE_API_KEY"] = "testkey"
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
@@ -64,9 +80,9 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
