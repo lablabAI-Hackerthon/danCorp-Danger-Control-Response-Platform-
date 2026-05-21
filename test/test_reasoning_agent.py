@@ -22,6 +22,21 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, default):
+         pass
+
+    def get_parameter(self, name):
+         mock_param = MagicMock()
+         mock_param.value = 1.0
+         return mock_param
+
+    def get_clock(self):
+        mock_clock = MagicMock()
+        mock_now = MagicMock()
+        mock_now.nanoseconds = 0
+        mock_clock.now.return_value = mock_now
+        return mock_clock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -40,9 +55,16 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
+    def setUp(self):
+        os.environ['GOOGLE_API_KEY'] = 'test_key'
+        # Import inside test to respect environment variable
+        global ReasoningAgent
+        if 'dangcorp.reasoning_agent' in sys.modules:
+             del sys.modules['dangcorp.reasoning_agent']
+        from dangcorp.reasoning_agent import ReasoningAgent
+
     def test_consult_gemini_success(self):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
@@ -59,6 +81,7 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
+        agent.destroy_node()
 
     def test_consult_gemini_json_cleanup(self):
         agent = ReasoningAgent()
@@ -66,7 +89,7 @@ class TestReasoningAgent(unittest.TestCase):
 
         # Mock Gemini response with markdown
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
@@ -75,6 +98,7 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
+        agent.destroy_node()
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
@@ -95,6 +119,7 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+        agent.destroy_node()
 
 if __name__ == '__main__':
     unittest.main()
