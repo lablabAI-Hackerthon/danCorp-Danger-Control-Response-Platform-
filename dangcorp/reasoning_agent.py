@@ -11,7 +11,7 @@ from PIL import Image as PILImage
 
 # Placeholder for API Key configuration
 # In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+API_KEY = os.environ["GOOGLE_API_KEY"]
 
 class ReasoningAgent(Node):
     def __init__(self):
@@ -28,7 +28,7 @@ class ReasoningAgent(Node):
         self.model = None
         try:
             genai.configure(api_key=API_KEY)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
+            self.model = genai.GenerativeModel('gemini-1.5-flash', generation_config={"response_mime_type": "application/json"})
             self.get_logger().info('Gemini configured successfully.')
         except Exception as e:
             self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
@@ -69,9 +69,6 @@ class ReasoningAgent(Node):
         try:
             response = self.model.generate_content([system_prompt, image])
             text_response = response.text
-
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
 
             self.get_logger().info(f"Gemini Raw Response: {text_response}")
 
