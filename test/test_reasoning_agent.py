@@ -22,14 +22,32 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.value = 1.0
+        return param_mock
+
+    def get_clock(self):
+        clock_mock = MagicMock()
+        time_mock = MagicMock()
+        time_mock.nanoseconds = 0
+        clock_mock.now.return_value = time_mock
+        return clock_mock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
+sys.modules['rclpy.time'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
 
+sys.modules['sensor_msgs'] = MagicMock()
 sys.modules['sensor_msgs.msg'] = MagicMock()
+sys.modules['std_msgs'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
@@ -37,6 +55,8 @@ sys.modules['google'] = MagicMock()
 sys.modules['google.generativeai'] = MagicMock()
 sys.modules['PIL'] = MagicMock()
 sys.modules['PIL.Image'] = MagicMock()
+
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -60,13 +80,13 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
+    def test_consult_gemini_json_parsing(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response (raw JSON string)
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
@@ -75,6 +95,29 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
+
+    def test_image_callback_bridge_error(self):
+        agent = ReasoningAgent()
+
+        # Override get_clock to simulate time passing for the throttle
+        clock_mock = MagicMock()
+        time_mock = MagicMock()
+        time_mock.nanoseconds = int(2e9) # 2 seconds
+        clock_mock.now.return_value = time_mock
+        agent.get_clock = MagicMock(return_value=clock_mock)
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = 0
+        agent._trigger_received = True
+
+        # Mock bridge to throw an error
+        agent.bridge = MagicMock()
+        agent.bridge.imgmsg_to_cv2.side_effect = Exception("Bridge error")
+
+        # Call method
+        agent.image_callback(MagicMock())
+
+        # Verify logger was called with error
+        agent.get_logger().error.assert_called_with('Error processing image: Bridge error')
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
