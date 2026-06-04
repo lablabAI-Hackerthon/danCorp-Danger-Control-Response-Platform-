@@ -1,12 +1,53 @@
 import rclpy
 from rclpy.node import Node
 import py_trees
-import time
+from std_msgs.msg import Bool, String
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name, node):
+        super(ConsultGemini, self).__init__(name)
+        self.node = node
+        self.publisher = self.node.create_publisher(Bool, '/consult_gemini_trigger', 10)
+
+    def update(self):
+        self.node.get_logger().info(f"Executing Consult_Gemini...")
+        blackboard = py_trees.blackboard.Blackboard()
+
+        if blackboard.exists("result_received") and blackboard.result_received:
+            self.node.get_logger().info("Gemini consultation completed.")
+            # reset for next time
+            blackboard.result_received = False
+            return py_trees.common.Status.SUCCESS
+
+        if not hasattr(self, 'triggered') or not self.triggered:
+            trigger_msg = Bool()
+            trigger_msg.data = True
+            self.publisher.publish(trigger_msg)
+            self.triggered = True
+            self.start_time = self.node.get_clock().now()
+
+        current_time = self.node.get_clock().now()
+        time_diff = (current_time.nanoseconds - self.start_time.nanoseconds) / 1e9
+
+        if time_diff > 10.0:
+            self.node.get_logger().warn("Gemini consultation timed out.")
+            self.triggered = False
+            return py_trees.common.Status.FAILURE
+
+        return py_trees.common.Status.RUNNING
 
 class BehaviorTreeNode(Node):
     def __init__(self):
         super().__init__('behavior_tree_node')
         self.get_logger().info('Initializing Behavior Tree...')
+
+        # Subscribe to command topic to know when Gemini is done
+        self.create_subscription(String, '/robot/command', self.command_callback, 10)
+
+        # Initialize blackboard
+        self.blackboard = py_trees.blackboard.Blackboard()
+        self.blackboard.set("result_received", False)
+
         self.root = self.create_behavior_tree()
         self.behaviour_tree = py_trees.trees.BehaviourTree(self.root)
         try:
@@ -16,6 +57,10 @@ class BehaviorTreeNode(Node):
 
         self.timer = self.create_timer(1.0, self.tick) # Tick every second
         self.get_logger().info('Behavior Tree Initialized. Ticking...')
+
+    def command_callback(self, msg):
+        # Gemini responded
+        self.blackboard.set("result_received", True)
 
     def create_behavior_tree(self):
         # Root
@@ -28,7 +73,7 @@ class BehaviorTreeNode(Node):
         anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
 
         # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
+        consult_gemini = ConsultGemini(name="Consult_Gemini", node=self)
 
         emergency_seq.add_children([anomaly_detected, consult_gemini])
 
