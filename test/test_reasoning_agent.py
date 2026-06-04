@@ -22,6 +22,21 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, value):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.value = 1.0
+        return mock_param
+
+    def get_clock(self):
+        mock_clock = MagicMock()
+        mock_now = MagicMock()
+        mock_now.nanoseconds = int(1e9)
+        mock_clock.now.return_value = mock_now
+        return mock_clock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -40,6 +55,7 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
