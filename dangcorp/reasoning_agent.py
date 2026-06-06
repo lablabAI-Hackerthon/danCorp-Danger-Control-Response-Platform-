@@ -1,17 +1,15 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from cv_bridge import CvBridge
 import cv2
 import json
 import os
 import google.generativeai as genai
 from PIL import Image as PILImage
-
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+import threading
+import concurrent.futures
 
 class ReasoningAgent(Node):
     def __init__(self):
@@ -21,25 +19,70 @@ class ReasoningAgent(Node):
             '/camera/image_raw',
             self.image_callback,
             10)
+
+        self.trigger_subscription = self.create_subscription(
+            Bool,
+            '/consult_gemini_trigger',
+            self.trigger_callback,
+            10)
+
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
 
+        self.declare_parameter('min_interval', 1.0)
+        self.last_processed_time = rclpy.time.Time(nanoseconds=0)
+        self._trigger_received = False
+
+        self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self._is_processing = False
+        self._process_lock = threading.Lock()
+
         # Configure Gemini
         self.model = None
+
+        # Retrieve the API key directly (fail fast if not present)
         try:
-            genai.configure(api_key=API_KEY)
+            api_key = os.environ["GOOGLE_API_KEY"]
+            genai.configure(api_key=api_key)
             self.model = genai.GenerativeModel('gemini-1.5-flash')
             self.get_logger().info('Gemini configured successfully.')
+        except KeyError:
+            self.get_logger().error('GOOGLE_API_KEY environment variable is not set. Node failing fast.')
+            raise
         except Exception as e:
-            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+            self.get_logger().warn(f'Gemini configuration failed: {e}')
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
+
+    def trigger_callback(self, msg):
+        if msg.data:
+            self._trigger_received = True
 
     def image_callback(self, msg):
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
 
+        if not self._trigger_received:
+            return
+
+        current_time = self.get_clock().now()
+        min_interval = self.get_parameter('min_interval').value
+
+        if (current_time.nanoseconds - self.last_processed_time.nanoseconds) / 1e9 < min_interval:
+            return
+
+        with self._process_lock:
+            if self._is_processing:
+                return
+            self._is_processing = True
+
+        self.last_processed_time = current_time
+        self._trigger_received = False
+
+        self.executor.submit(self._process_image_async, msg)
+
+    def _process_image_async(self, msg):
         try:
             # Convert ROS Image to OpenCV image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
@@ -57,6 +100,9 @@ class ReasoningAgent(Node):
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
+        finally:
+            with self._process_lock:
+                self._is_processing = False
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
@@ -67,11 +113,11 @@ class ReasoningAgent(Node):
         )
 
         try:
-            response = self.model.generate_content([system_prompt, image])
+            response = self.model.generate_content(
+                [system_prompt, image],
+                generation_config={"response_mime_type": "application/json"}
+            )
             text_response = response.text
-
-            # Clean up response to ensure it's valid JSON (remove markdown code blocks if any)
-            text_response = text_response.replace('```json', '').replace('```', '').strip()
 
             self.get_logger().info(f"Gemini Raw Response: {text_response}")
 
@@ -90,6 +136,10 @@ class ReasoningAgent(Node):
             self.get_logger().info(f"Published Action: {data['action']}")
         else:
             self.get_logger().info("No threat detected.")
+
+    def destroy_node(self):
+        self.executor.shutdown(wait=True)
+        super().destroy_node()
 
 def main(args=None):
     rclpy.init(args=args)
