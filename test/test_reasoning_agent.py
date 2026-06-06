@@ -9,6 +9,7 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -16,20 +17,40 @@ class MockNode:
     def create_publisher(self, msg_type, topic, qos_profile):
         return MagicMock()
 
+    def declare_parameter(self, name, default_value=None):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.value = 1.0  # min_interval default
+        return mock_param
+
+    def get_clock(self):
+        return self.clock
+
     def get_logger(self):
         return self.logger
 
     def destroy_node(self):
         pass
 
+# Set GOOGLE_API_KEY for ReasoningAgent initialization
+os.environ["GOOGLE_API_KEY"] = "mock_key"
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
+sys.modules['rclpy.time'] = MagicMock()
+sys.modules['rclpy.time'].Time = MagicMock()
+
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
 
+# Need to explicitly mock both base and submodules
+sys.modules['sensor_msgs'] = MagicMock()
 sys.modules['sensor_msgs.msg'] = MagicMock()
+sys.modules['std_msgs'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
@@ -60,13 +81,13 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
 
-    def test_consult_gemini_json_cleanup(self):
+    def test_consult_gemini_json(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
-        # Mock Gemini response with markdown
+        # Mock Gemini response (must be raw JSON string since we use response_mime_type)
         mock_response = MagicMock()
-        mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
+        mock_response.text = '{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}'
         agent.model.generate_content.return_value = mock_response
 
         # Test method
@@ -95,6 +116,48 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    def test_image_callback_throttling_and_trigger(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+
+        # Explicitly set bridge for test isolation
+        agent.bridge = MagicMock()
+
+        # Mock time clock to return a specific time
+        mock_time = MagicMock()
+        mock_time.nanoseconds = int(2e9)  # 2 seconds
+        agent.get_clock().now.return_value = mock_time
+
+        # Test without trigger
+        agent._trigger_received = False
+        agent.image_callback(MagicMock())
+        # Should not process image
+        self.assertFalse(agent._is_processing)
+
+        # Test with trigger but not enough time passed (throttling)
+        agent._trigger_received = True
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = int(1.5e9)  # 1.5 seconds (0.5s diff)
+        agent.image_callback(MagicMock())
+        # Should not process image due to throttling
+        self.assertFalse(agent._is_processing)
+
+        # Test with trigger and enough time passed
+        agent._trigger_received = True
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = int(0e9)  # 0 seconds (2s diff)
+
+        # Instead of actually running the thread executor which introduces race conditions in testing,
+        # we can just mock out the executor's submit method.
+        agent.executor = MagicMock()
+
+        agent.image_callback(MagicMock())
+
+        # Check that executor submit was called
+        agent.executor.submit.assert_called_once()
+        self.assertFalse(agent._trigger_received)  # Trigger should be reset
+        self.assertEqual(agent.last_processed_time, mock_time)
 
 if __name__ == '__main__':
     unittest.main()
