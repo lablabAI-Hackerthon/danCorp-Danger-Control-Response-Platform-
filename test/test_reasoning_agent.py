@@ -10,7 +10,21 @@ class MockNode:
         self.node_name = node_name
         self.logger = MagicMock()
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        return MagicMock()
+
+    def get_clock(self):
+        clock = MagicMock()
+        mock_time = MagicMock()
+        mock_time.nanoseconds = int(2e9)
+        clock.now.return_value = mock_time
+        return clock
+
     def create_subscription(self, msg_type, topic, callback, qos_profile):
+
         return MagicMock()
 
     def create_publisher(self, msg_type, topic, qos_profile):
@@ -40,6 +54,7 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
