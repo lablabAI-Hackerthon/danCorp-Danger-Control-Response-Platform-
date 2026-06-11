@@ -22,6 +22,21 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.value = 1.0
+        return mock_param
+
+    def get_clock(self):
+        mock_clock = MagicMock()
+        mock_time = MagicMock()
+        mock_time.nanoseconds = 0
+        mock_clock.now.return_value = mock_time
+        return mock_clock
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
 # We need rclpy.node.Node to be our MockNode class
@@ -44,7 +59,13 @@ from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
     def test_consult_gemini_success(self):
+        os.environ["GOOGLE_API_KEY"] = "mock_key"
         agent = ReasoningAgent()
+        # Mock internal state to bypass throttle and lock
+        agent._trigger_received = True
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = 0
+
         # Overwrite the model created in __init__ with a fresh mock we control
         agent.model = MagicMock()
 
@@ -61,7 +82,11 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertEqual(result['type'], 'fire')
 
     def test_consult_gemini_json_cleanup(self):
+        os.environ["GOOGLE_API_KEY"] = "mock_key"
         agent = ReasoningAgent()
+        agent._trigger_received = True
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = 0
         agent.model = MagicMock()
 
         # Mock Gemini response with markdown
@@ -77,7 +102,11 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertFalse(result['threat_detected'])
 
     def test_process_decision_threat(self):
+        os.environ["GOOGLE_API_KEY"] = "mock_key"
         agent = ReasoningAgent()
+        agent._trigger_received = True
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = 0
         agent.publisher_ = MagicMock()
 
         data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}
