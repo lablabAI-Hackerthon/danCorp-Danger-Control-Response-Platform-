@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, patch, ANY
 import json
 import sys
 import os
@@ -9,6 +9,13 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.parameters = {}
+        self.mock_clock = MagicMock()
+        # Ensure clock nanoseconds return an integer to avoid TypeErrors in math
+        time_mock = MagicMock()
+        time_mock.nanoseconds = int(2e9)
+        time_mock.__sub__.return_value = MagicMock(nanoseconds=int(2e9))
+        self.mock_clock.now.return_value = time_mock
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -18,6 +25,17 @@ class MockNode:
 
     def get_logger(self):
         return self.logger
+
+    def declare_parameter(self, name, value):
+        self.parameters[name] = value
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.value = float(self.parameters.get(name, 1.0))
+        return param_mock
+
+    def get_clock(self):
+        return self.mock_clock
 
     def destroy_node(self):
         pass
@@ -37,6 +55,8 @@ sys.modules['google'] = MagicMock()
 sys.modules['google.generativeai'] = MagicMock()
 sys.modules['PIL'] = MagicMock()
 sys.modules['PIL.Image'] = MagicMock()
+
+os.environ["GOOGLE_API_KEY"] = "MOCK_KEY"
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -90,11 +110,40 @@ class TestReasoningAgent(unittest.TestCase):
         args, _ = agent.publisher_.publish.call_args
         msg = args[0]
 
-        # msg is an instance of std_msgs.msg.String (which is a Mock)
-        # We check if data attribute was set.
-        # Since String() is a Mock, msg is a Mock.
-        # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    def test_image_callback_uninitialized_model(self):
+        agent = ReasoningAgent()
+        agent.model = None
+
+        agent.image_callback(MagicMock())
+        agent.logger.warn.assert_called_with('Gemini model not initialized. Skipping image processing.')
+
+    def test_image_callback_processing_offloaded_and_throttling(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent.executor = MagicMock()
+
+        msg = MagicMock()
+
+        # Test 1: Should not process if trigger not received
+        agent._trigger_received = False
+        agent.image_callback(msg)
+        agent.executor.submit.assert_not_called()
+
+        # Test 2: Should process if trigger received and min interval passed
+        agent._trigger_received = True
+        agent._is_processing = False
+        agent.last_processed_time.nanoseconds = 0 # Ensure diff > 1.0
+
+        agent.image_callback(msg)
+        agent.executor.submit.assert_called_once()
+        self.assertTrue(agent._is_processing)
+
+        # Test 3: Should not process if currently processing
+        agent.executor.submit.reset_mock()
+        agent.image_callback(msg)
+        agent.executor.submit.assert_not_called()
 
 if __name__ == '__main__':
     unittest.main()
