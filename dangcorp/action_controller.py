@@ -16,6 +16,12 @@ class ActionController(Node):
     def command_callback(self, msg):
         try:
             command_data = json.loads(msg.data)
+
+            # Validate JSON is a dict to prevent AttributeError
+            if not isinstance(command_data, dict):
+                self.get_logger().error('Failed to decode command JSON: Not a dictionary')
+                return
+
             action = command_data.get('action')
             threat_type = command_data.get('type')
 

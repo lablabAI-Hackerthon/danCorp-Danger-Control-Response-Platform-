@@ -21,12 +21,11 @@ We use a Behavior Tree (implemented with `py_trees`) to manage the robot's state
 **Tree Structure:**
 *   **Root** (Selector)
     *   **Emergency Sequence** (Sequence)
-        *   `Anomaly Detected?` (Condition)
+        *   `anomaly_detected` (Condition)
         *   `Consult_Gemini` (Action)
         *   `Threat Confirmed?` (Condition)
-        *   `Execute_Containment` (Action)
+        *   `execute_containment` (Action)
     *   **Patrol Sequence** (Sequence)
-        *   `Is Battery Low?` (Condition - Inverted)
         *   `Patrol Waypoints` (Action)
     *   **Idle** (Action)
 
@@ -65,4 +64,4 @@ See `dangcorp/reasoning_agent.py` for the complete implementation.
 
 **Scaling Safety, Minus the Hardware Headache.**
 
-Traditional home security suffers from the "Cat Problem"—motion sensors trigger on pets, shadows, and curtains, leading to alarm fatigue and ignored threats. **Dangcorp** solves this by introducing **Semantic Security**. By integrating **Google Gemini 1.5 Flash**, our robots don't just "see" motion; they *understand* context, instantly distinguishing a harmless candle from a raging fire or a family member from an intruder. Our **Simulation-First** approach allows us to train and validate these complex decision-making loops across millions of procedurally generated home scenarios *before* we manufacture a single screw. This means we can deploy a battle-tested, AI-driven guardian that is infinitely scalable and fundamentally smarter than anything on the market today.
+Traditional home security suffers from the "Cat Problem"—motion sensors trigger on pets, shadows, and curtains, leading to alarm fatigue and ignored threats. **Dangcorp** solves this by introducing **Semantic Security**. By integrating **Google Gemini 1.5 Flash**, our robots don't just "see" motion; they *understand* context, instantly distinguishing a harmless candle from a raging house fire or a family member from an armed intruder. Our **Simulation-First** approach allows us to train and validate these complex decision-making loops across millions of procedurally generated home scenarios *before* we manufacture a single screw. This means we can deploy a battle-tested, AI-driven guardian that is infinitely scalable, dramatically cheaper to iterate on, and fundamentally smarter than anything on the market today.
