@@ -16,6 +16,10 @@ class CloudReporter(Node):
     def alert_callback(self, msg):
         try:
             data = json.loads(msg.data)
+            if not isinstance(data, dict):
+                self.get_logger().error('Failed to decode command JSON')
+                return
+
             if data.get('threat_detected'):
                 self.send_alert(data)
         except json.JSONDecodeError:

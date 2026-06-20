@@ -50,7 +50,7 @@ from PIL import Image as PILImage
 
 # Placeholder for API Key configuration
 # In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+API_KEY = os.environ["GOOGLE_API_KEY"]
 
 class ReasoningAgent(Node):
     def __init__(self):
