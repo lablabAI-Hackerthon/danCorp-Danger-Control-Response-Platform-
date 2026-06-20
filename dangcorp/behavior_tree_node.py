@@ -30,7 +30,10 @@ class BehaviorTreeNode(Node):
         # Consult Gemini (Mock action)
         consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
 
-        emergency_seq.add_children([anomaly_detected, consult_gemini])
+        # Execute Containment (Mock action)
+        execute_containment = py_trees.behaviours.Success(name="Execute_Containment") # Placeholder
+
+        emergency_seq.add_children([anomaly_detected, consult_gemini, execute_containment])
 
         # Patrol Sequence
         patrol_seq = py_trees.composites.Sequence(name="Patrol Sequence", memory=True)
