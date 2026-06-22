@@ -1,21 +1,41 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from cv_bridge import CvBridge
 import cv2
 import json
 import os
 import google.generativeai as genai
 from PIL import Image as PILImage
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
-# Placeholder for API Key configuration
 # In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+# No fallback: force failure if not set
+API_KEY = os.environ["GOOGLE_API_KEY"]
 
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
+
+        # Throttling configuration
+        self.min_interval = 1.0 # 1 second between image processing
+        self.last_processed_time = rclpy.time.Time(nanoseconds=0)
+
+        # Threading for non-blocking API calls
+        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.processing_lock = threading.Lock()
+        self._is_processing = False
+
+        # Subscription for the Behavior Tree trigger
+        self.trigger_sub = self.create_subscription(
+            Bool,
+            '/consult_gemini_trigger',
+            self.trigger_callback,
+            10)
+        self._trigger_received = False
+
         self.subscription = self.create_subscription(
             Image,
             '/camera/image_raw',
@@ -35,10 +55,48 @@ class ReasoningAgent(Node):
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
 
+    def destroy_node(self):
+        self.executor.shutdown(wait=True)
+        super().destroy_node()
+
+    def trigger_callback(self, msg):
+        if msg.data:
+            self.get_logger().info("Gemini trigger received from BT.")
+            self._trigger_received = True
+
+    def process_image_task(self, pil_img):
+        try:
+            # Consult Gemini
+            response = self.consult_gemini(pil_img)
+            if response:
+                self.process_decision(response)
+        finally:
+            with self.processing_lock:
+                self._is_processing = False
+
     def image_callback(self, msg):
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
+
+        if not self._trigger_received:
+            # Skip if BT hasn't asked us to look
+            return
+
+        current_time = self.get_clock().now()
+
+        # Throttling
+        if (current_time - self.last_processed_time).nanoseconds < self.min_interval * 1e9:
+            return
+
+        with self.processing_lock:
+            if self._is_processing:
+                return # Skip frame if we're already processing one
+            self._is_processing = True
+
+        self.last_processed_time = current_time
+        # Consume the trigger
+        self._trigger_received = False
 
         try:
             # Convert ROS Image to OpenCV image
@@ -49,14 +107,13 @@ class ReasoningAgent(Node):
             rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
             pil_img = PILImage.fromarray(rgb_image)
 
-            # Consult Gemini
-            response = self.consult_gemini(pil_img)
-
-            if response:
-                self.process_decision(response)
+            # Offload to thread to avoid blocking spin loop
+            self.executor.submit(self.process_image_task, pil_img)
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
+            with self.processing_lock:
+                self._is_processing = False
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
