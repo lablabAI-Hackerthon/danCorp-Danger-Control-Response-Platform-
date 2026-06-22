@@ -2,6 +2,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
 import json
+import urllib.parse
 
 class CloudReporter(Node):
     def __init__(self):
@@ -16,6 +17,10 @@ class CloudReporter(Node):
     def alert_callback(self, msg):
         try:
             data = json.loads(msg.data)
+            if not isinstance(data, dict):
+                self.get_logger().error('Alert JSON is not a dictionary')
+                return
+
             if data.get('threat_detected'):
                 self.send_alert(data)
         except json.JSONDecodeError:
@@ -26,9 +31,13 @@ class CloudReporter(Node):
         action = data.get('action')
 
         # Mock Twilio/API call
+        message = f"Threat detected: {threat_type}. Action taken: {action}."
+        encoded_message = urllib.parse.quote(message)
+
         self.get_logger().warn(f"!!! SENDING EXTERNAL ALERT !!!")
         self.get_logger().warn(f"To: Authorities/Owner")
-        self.get_logger().warn(f"Message: Threat detected: {threat_type}. Action taken: {action}.")
+        self.get_logger().warn(f"Message: {message}")
+        self.get_logger().warn(f"Encoded: {encoded_message}")
         self.get_logger().warn(f"!!! ALERT SENT !!!")
 
 def main(args=None):
