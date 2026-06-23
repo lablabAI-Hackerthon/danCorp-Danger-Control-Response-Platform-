@@ -4,11 +4,21 @@ import json
 import sys
 import os
 
+# Set required environment variables before importing
+os.environ["GOOGLE_API_KEY"] = "mock_api_key_for_testing"
+
 # Create a dummy Node class to inherit from
 class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
+        # Ensure time difference subtraction returns an object with a nanoseconds attribute
+        mock_time_diff = MagicMock()
+        mock_time_diff.nanoseconds = int(2e9) # 2 seconds
+        mock_time = MagicMock()
+        mock_time.__sub__.return_value = mock_time_diff
+        self.clock.now.return_value = mock_time
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -19,6 +29,9 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def get_clock(self):
+        return self.clock
+
     def destroy_node(self):
         pass
 
@@ -28,8 +41,13 @@ sys.modules['rclpy'] = MagicMock()
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
+# Mock rclpy.time.Time
+mock_rclpy_time = MagicMock()
+sys.modules['rclpy.time'] = mock_rclpy_time
 
+sys.modules['sensor_msgs'] = MagicMock()
 sys.modules['sensor_msgs.msg'] = MagicMock()
+sys.modules['std_msgs'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
@@ -95,6 +113,29 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    def test_image_callback_skips_if_not_triggered(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent._trigger_received = False
+
+        agent.image_callback(MagicMock())
+
+        # Thread pool executor should not have been called
+        self.assertFalse(agent._is_processing)
+
+    def test_image_callback_processes_when_triggered(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent._trigger_received = True
+        agent.executor = MagicMock()
+
+        agent.image_callback(MagicMock())
+
+        # Trigger should be reset
+        self.assertFalse(agent._trigger_received)
+        # Thread pool should receive task
+        agent.executor.submit.assert_called_once()
 
 if __name__ == '__main__':
     unittest.main()
