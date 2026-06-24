@@ -25,6 +25,19 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
+        # Security Allowlist
+        valid_actions = ["spray", "lock", "cut power", "close valve"]
+
+        is_valid = False
+        for valid in valid_actions:
+            if valid in action.lower():
+                is_valid = True
+                break
+
+        if not is_valid:
+             self.get_logger().warn(f"Security Alert: Invalid Action Attempted: {action}")
+             return
+
         self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
 
         # Simulation Logic Placeholders
@@ -36,8 +49,6 @@ class ActionController(Node):
             self.get_logger().info("--> Smart Breaker Triggered: Power OFF")
         elif "close valve" in action.lower():
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
-        else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
 
 def main(args=None):
     rclpy.init(args=args)

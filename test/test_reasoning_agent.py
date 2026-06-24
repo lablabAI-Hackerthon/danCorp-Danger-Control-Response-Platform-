@@ -96,5 +96,64 @@ class TestReasoningAgent(unittest.TestCase):
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
 
+    def test_trigger_callback_success(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent.bridge = MagicMock()
+
+        # Set a dummy image
+        agent.latest_image = MagicMock()
+
+        # Mock bridge conversion
+        agent.bridge.imgmsg_to_cv2.return_value = MagicMock() # cv_image
+
+        # Mock cv2.cvtColor
+        with patch('cv2.cvtColor') as mock_cvtColor:
+            mock_cvtColor.return_value = MagicMock() # rgb_image
+
+            # Mock PIL Image
+            with patch('PIL.Image.fromarray') as mock_pil:
+                mock_pil.return_value = MagicMock()
+
+                # Mock consult_gemini
+                with patch.object(agent, 'consult_gemini') as mock_consult:
+                    mock_consult.return_value = {"threat_detected": True}
+
+                    with patch.object(agent, 'process_decision') as mock_process:
+
+                        # Trigger message
+                        trigger_msg = MagicMock()
+                        trigger_msg.data = True
+
+                        agent.trigger_callback(trigger_msg)
+
+                        mock_consult.assert_called_once()
+                        mock_process.assert_called_once()
+
+    def test_trigger_callback_no_image(self):
+        agent = ReasoningAgent()
+        agent.latest_image = None
+
+        with patch.object(agent, 'consult_gemini') as mock_consult:
+            trigger_msg = MagicMock()
+            trigger_msg.data = True
+
+            agent.trigger_callback(trigger_msg)
+
+            mock_consult.assert_not_called()
+
+    def test_trigger_callback_already_processing(self):
+        agent = ReasoningAgent()
+        agent.latest_image = MagicMock()
+        agent.processing = True
+
+        with patch.object(agent, 'consult_gemini') as mock_consult:
+            trigger_msg = MagicMock()
+            trigger_msg.data = True
+
+            agent.trigger_callback(trigger_msg)
+
+            mock_consult.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main()

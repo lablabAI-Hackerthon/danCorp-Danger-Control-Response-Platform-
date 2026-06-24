@@ -1,8 +1,32 @@
+import os
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import ExecuteProcess
 from launch_ros.actions import Node
 
 def generate_launch_description():
+    pkg_share = get_package_share_directory('dangcorp')
+    world_path = os.path.join(pkg_share, 'worlds', 'house.sdf')
+
     return LaunchDescription([
+        # Start Gazebo
+        ExecuteProcess(
+            cmd=['ign', 'gazebo', '-r', world_path],
+            output='screen'
+        ),
+
+        # Bridge ROS to Gazebo
+        Node(
+            package='ros_gz_bridge',
+            executable='parameter_bridge',
+            arguments=[
+                '/camera/image_raw@sensor_msgs/msg/Image@ignition.msgs.Image',
+                '/model/security_robot/cmd_vel@geometry_msgs/msg/Twist@ignition.msgs.Twist'
+            ],
+            output='screen'
+        ),
+
+        # Application Nodes
         Node(
             package='dangcorp',
             executable='reasoning_agent',
