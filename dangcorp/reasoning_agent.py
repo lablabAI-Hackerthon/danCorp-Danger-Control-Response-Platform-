@@ -1,7 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from cv_bridge import CvBridge
 import cv2
 import json
@@ -21,8 +21,14 @@ class ReasoningAgent(Node):
             '/camera/image_raw',
             self.image_callback,
             10)
+        self.trigger_sub = self.create_subscription(
+            Bool,
+            '/consult_gemini_trigger',
+            self.trigger_callback,
+            10)
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
+        self.processing = False
 
         # Configure Gemini
         self.model = None
@@ -35,10 +41,21 @@ class ReasoningAgent(Node):
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
 
+    def trigger_callback(self, msg):
+        if msg.data:
+            self.get_logger().info('Trigger received. Waiting for next image to process...')
+            self.processing = True
+
     def image_callback(self, msg):
+        if not self.processing:
+            return
+
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
+
+        # Consume the trigger
+        self.processing = False
 
         try:
             # Convert ROS Image to OpenCV image
