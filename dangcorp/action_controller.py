@@ -1,6 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
+from geometry_msgs.msg import Twist
 import json
 
 class ActionController(Node):
@@ -10,6 +11,10 @@ class ActionController(Node):
             String,
             '/robot/command',
             self.command_callback,
+            10)
+        self.cmd_vel_publisher = self.create_publisher(
+            Twist,
+            '/model/security_robot/cmd_vel',
             10)
         self.get_logger().info('Action Controller Started. Waiting for commands...')
 
@@ -25,7 +30,23 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
+        valid_actions = ['spray', 'lock', 'cut power', 'close valve']
+        if action.lower() not in valid_actions:
+            self.get_logger().warn(f"Action '{action}' is not in the allowlist. Ignoring.")
+            return
+
         self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
+
+        # Halt the robot
+        twist_msg = Twist()
+        twist_msg.linear.x = 0.0
+        twist_msg.linear.y = 0.0
+        twist_msg.linear.z = 0.0
+        twist_msg.angular.x = 0.0
+        twist_msg.angular.y = 0.0
+        twist_msg.angular.z = 0.0
+        self.cmd_vel_publisher.publish(twist_msg)
+        self.get_logger().info("--> Robot Halted (cmd_vel = 0)")
 
         # Simulation Logic Placeholders
         if "spray" in action.lower():
@@ -36,8 +57,6 @@ class ActionController(Node):
             self.get_logger().info("--> Smart Breaker Triggered: Power OFF")
         elif "close valve" in action.lower():
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
-        else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
 
 def main(args=None):
     rclpy.init(args=args)
