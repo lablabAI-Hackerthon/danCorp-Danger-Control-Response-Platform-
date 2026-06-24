@@ -1,6 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
+from geometry_msgs.msg import Twist
 import json
 
 class ActionController(Node):
@@ -11,6 +12,12 @@ class ActionController(Node):
             '/robot/command',
             self.command_callback,
             10)
+        self.cmd_vel_pub = self.create_publisher(
+            Twist,
+            '/model/security_robot/cmd_vel',
+            10)
+
+        self.valid_actions = ["spray", "lock", "cut power", "close valve"]
         self.get_logger().info('Action Controller Started. Waiting for commands...')
 
     def command_callback(self, msg):
@@ -25,19 +32,26 @@ class ActionController(Node):
             self.get_logger().error('Failed to decode command JSON')
 
     def execute_action(self, action, threat_type):
+        action_lower = action.lower()
+        if not any(valid_action in action_lower for valid_action in self.valid_actions):
+            self.get_logger().warn(f"Invalid action received: {action}")
+            return
+
         self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
 
+        # Halt the robot
+        stop_msg = Twist()
+        self.cmd_vel_pub.publish(stop_msg)
+
         # Simulation Logic Placeholders
-        if "spray" in action.lower():
+        if "spray" in action_lower:
             self.get_logger().info("--> Activating Hydro Spray (Particle Emitter ON)")
-        elif "lock" in action.lower():
+        elif "lock" in action_lower:
             self.get_logger().info("--> Locking all doors (Joint Velocity = 0, Color = RED)")
-        elif "cut power" in action.lower():
+        elif "cut power" in action_lower:
             self.get_logger().info("--> Smart Breaker Triggered: Power OFF")
-        elif "close valve" in action.lower():
+        elif "close valve" in action_lower:
             self.get_logger().info("--> Gas Valve Actuator: CLOSED")
-        else:
-            self.get_logger().info(f"--> Generic Action Triggered: {action}")
 
 def main(args=None):
     rclpy.init(args=args)
