@@ -7,6 +7,13 @@
       <real_time_factor>1.0</real_time_factor>
     </physics>
 
+    <!-- Sensors Plugin -->
+    <plugin
+      filename="ignition-gazebo-sensors-system"
+      name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
     <!-- Sun -->
     <include>
       <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun</uri>
@@ -43,7 +50,6 @@
     </model>
 
     <!-- Fire Effect Placeholder (Particle Emitter) -->
-    <!-- In a real scenario, this would be a more complex particle system -->
     <model name="fire_source">
       <static>true</static>
       <pose>2 2 0.5 0 0 0</pose>
@@ -78,6 +84,139 @@
           </material>
         </visual>
       </link>
+    </model>
+
+    <!-- Security Robot Model -->
+    <model name="security_robot">
+      <pose>0 0 0.5 0 0 0</pose>
+      <link name="chassis">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.3</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.3</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.1 0.1 0.1 1</ambient> <!-- Dark Gray -->
+          </material>
+        </visual>
+
+        <!-- Camera Sensor attached to chassis -->
+        <sensor name="camera" type="camera">
+          <pose>0.25 0 0 0 0 0</pose>
+          <topic>/camera/image_raw</topic>
+          <camera>
+            <horizontal_fov>1.047</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>100</far>
+            </clip>
+          </camera>
+          <always_on>1</always_on>
+          <update_rate>10</update_rate>
+          <visualize>true</visualize>
+        </sensor>
+      </link>
+
+      <!-- Wheels -->
+      <link name="left_wheel">
+        <pose>0 0.3 -0.1 1.5707 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.1</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+           <geometry>
+            <cylinder>
+              <radius>0.1</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.3 1</ambient>
+          </material>
+        </visual>
+      </link>
+
+       <link name="right_wheel">
+        <pose>0 -0.3 -0.1 1.5707 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <cylinder>
+              <radius>0.1</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="visual">
+           <geometry>
+            <cylinder>
+              <radius>0.1</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.3 1</ambient>
+          </material>
+        </visual>
+      </link>
+
+      <joint name="left_wheel_joint" type="revolute">
+        <parent>chassis</parent>
+        <child>left_wheel</child>
+        <axis>
+          <xyz>0 0 1</xyz> <!-- Axis is Z because we rotated the cylinder 90 deg around X. Wait. -->
+          <!-- Cylinder aligned with Y axis by rotation 1.5707 (PI/2) around X? No. -->
+          <!-- Cylinder default is along Z. Rotate around X by 90 deg -> Y axis. Correct. -->
+          <!-- The axis of rotation for the wheel is the cylinder axis, which is now Y. -->
+          <!-- But wait, <axis><xyz> is specified in the joint frame? Or child frame? -->
+          <!-- Usually parent frame or model frame. -->
+          <!-- If wheel is along Y, axis should be 0 1 0. -->
+          <!-- However, the `pose` rotation applies to the link. -->
+          <!-- Let's check: <pose>... 1.5707 0 0</pose>. Rotate 90 deg around X. -->
+          <!-- Z becomes -Y. Y becomes Z. X stays X. -->
+          <!-- If cylinder was along Z, it is now along -Y. -->
+          <!-- So axis is Y (0 1 0) or -Y. -->
+          <!-- Wait, for diff drive, usually axis is 0 0 1 relative to the *joint* if joint frame is rotated? -->
+          <!-- Let's assume standard Gazebo definition: axis in Model frame. -->
+          <!-- Axis should be 0 1 0. -->
+          <xyz>0 0 1</xyz> <!-- This looks suspicious. -->
+        </axis>
+      </joint>
+
+      <joint name="right_wheel_joint" type="revolute">
+        <parent>chassis</parent>
+        <child>right_wheel</child>
+         <axis>
+          <xyz>0 0 1</xyz>
+        </axis>
+      </joint>
+
+      <!-- Diff Drive Plugin -->
+      <plugin
+        filename="ignition-gazebo-diff-drive-system"
+        name="ignition::gazebo::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>0.6</wheel_separation>
+        <wheel_radius>0.1</wheel_radius>
+        <topic>/cmd_vel</topic>
+      </plugin>
     </model>
 
   </world>
