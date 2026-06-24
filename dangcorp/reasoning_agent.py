@@ -1,7 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Empty
 from cv_bridge import CvBridge
 import cv2
 import json
@@ -16,13 +16,24 @@ API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
+
+        # Subscribe to image topic
         self.subscription = self.create_subscription(
             Image,
             '/camera/image_raw',
             self.image_callback,
             10)
+
+        # Subscribe to trigger topic
+        self.trigger_sub = self.create_subscription(
+            Empty,
+            '/gemini/trigger',
+            self.trigger_callback,
+            10)
+
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
+        self.triggered = False
 
         # Configure Gemini
         self.model = None
@@ -33,14 +44,25 @@ class ReasoningAgent(Node):
         except Exception as e:
             self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
 
-        self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
+        self.get_logger().info('Reasoning Agent Node Started. Waiting for trigger...')
+
+    def trigger_callback(self, msg):
+        self.triggered = True
+        self.get_logger().info('Trigger received. Waiting for next image...')
 
     def image_callback(self, msg):
         if not self.model:
-            self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
+            # Only warn once or periodically to avoid spam, but for now just return
+            return
+
+        if not self.triggered:
             return
 
         try:
+            # Reset trigger
+            self.triggered = False
+            self.get_logger().info('Processing image...')
+
             # Convert ROS Image to OpenCV image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
 
@@ -57,6 +79,8 @@ class ReasoningAgent(Node):
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
+            # If failed, maybe we should keep triggered = True?
+            # For now, let's assume retry is handled by re-triggering.
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
@@ -81,12 +105,13 @@ class ReasoningAgent(Node):
             return None
 
     def process_decision(self, data):
+        # Always publish the result, so the behavior tree knows what happened
+        action_msg = String()
+        action_msg.data = json.dumps(data)
+        self.publisher_.publish(action_msg)
+
         if data.get('threat_detected'):
             self.get_logger().warn(f"THREAT DETECTED: {data['type']} (Confidence: {data['confidence']})")
-
-            action_msg = String()
-            action_msg.data = json.dumps(data)
-            self.publisher_.publish(action_msg)
             self.get_logger().info(f"Published Action: {data['action']}")
         else:
             self.get_logger().info("No threat detected.")
