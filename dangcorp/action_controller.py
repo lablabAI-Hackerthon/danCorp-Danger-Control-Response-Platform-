@@ -16,6 +16,10 @@ class ActionController(Node):
     def command_callback(self, msg):
         try:
             command_data = json.loads(msg.data)
+            if not isinstance(command_data, dict):
+                self.get_logger().error('Parsed command is not a dictionary')
+                return
+
             action = command_data.get('action')
             threat_type = command_data.get('type')
 
@@ -23,6 +27,8 @@ class ActionController(Node):
                 self.execute_action(action, threat_type)
         except json.JSONDecodeError:
             self.get_logger().error('Failed to decode command JSON')
+        except AttributeError:
+            self.get_logger().error('AttributeError during JSON processing')
 
     def execute_action(self, action, threat_type):
         self.get_logger().info(f"EXECUTING ACTION: {action} for threat: {threat_type}")
