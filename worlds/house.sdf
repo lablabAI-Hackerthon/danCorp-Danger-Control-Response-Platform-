@@ -1,71 +1,171 @@
 <?xml version="1.0" ?>
 <sdf version="1.6">
   <world name="dangcorp_house_world">
-    <!-- Physics -->
     <physics name="1ms" type="ode">
       <max_step_size>0.001</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
 
-    <!-- Sun -->
     <include>
       <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Sun</uri>
     </include>
 
-    <!-- Ground Plane -->
     <include>
       <uri>https://fuel.gazebosim.org/1.0/OpenRobotics/models/Ground Plane</uri>
     </include>
 
-    <!-- Simple House Structure (Walls) -->
-    <model name="house_walls">
+    <!-- Wall 1 -->
+    <model name="wall_1">
       <static>true</static>
-      <pose>0 0 1.25 0 0 0</pose>
-      <link name="walls">
+      <pose>0 5 1.25 0 0 0</pose>
+      <link name="link">
         <collision name="collision">
           <geometry>
             <box>
-              <size>10 0.1 2.5</size>
+              <size>10 0.2 2.5</size>
             </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
             <box>
-              <size>10 0.1 2.5</size>
+              <size>10 0.2 2.5</size>
             </box>
           </geometry>
           <material>
-            <ambient>0.8 0.8 0.8 1</ambient>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Fire Effect Placeholder (Particle Emitter) -->
-    <!-- In a real scenario, this would be a more complex particle system -->
-    <model name="fire_source">
+    <!-- Wall 2 -->
+    <model name="wall_2">
       <static>true</static>
-      <pose>2 2 0.5 0 0 0</pose>
+      <pose>0 -5 1.25 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>10 0.2 2.5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>10 0.2 2.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Wall 3 -->
+    <model name="wall_3">
+      <static>true</static>
+      <pose>5 0 1.25 0 0 1.5708</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>10 0.2 2.5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>10 0.2 2.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Wall 4 (Front with gap for door) -->
+    <model name="wall_4_left">
+      <static>true</static>
+      <pose>-5 -3 1.25 0 0 1.5708</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>4 0.2 2.5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>4 0.2 2.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+     <model name="wall_4_right">
+      <static>true</static>
+      <pose>-5 3 1.25 0 0 1.5708</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>4 0.2 2.5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>4 0.2 2.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Fire Visual (Red Sphere) -->
+    <model name="fire_anomaly">
+      <static>true</static>
+      <pose>3 3 0.5 0 0 0</pose>
       <link name="link">
         <visual name="visual">
           <geometry>
             <sphere>
-              <radius>0.2</radius>
+              <radius>0.3</radius>
             </sphere>
           </geometry>
           <material>
             <ambient>1 0 0 1</ambient>
+            <diffuse>1 0 0 1</diffuse>
             <emissive>1 0 0 1</emissive>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Gas Leak Visual Placeholder -->
-    <model name="gas_cloud">
+    <!-- Gas Cloud Visual (Green Sphere) -->
+    <model name="gas_anomaly">
       <static>true</static>
-      <pose>-2 -2 1 0 0 0</pose>
+      <pose>-3 -3 1 0 0 0</pose>
       <link name="link">
         <visual name="visual">
           <geometry>
@@ -74,8 +174,10 @@
             </sphere>
           </geometry>
           <material>
-            <ambient>0 1 0 0.3</ambient> <!-- Green, transparent -->
+            <ambient>0 1 0 0.5</ambient>
+            <diffuse>0 1 0 0.5</diffuse>
           </material>
+          <transparency>0.5</transparency>
         </visual>
       </link>
     </model>
