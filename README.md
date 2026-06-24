@@ -21,29 +21,27 @@ We use a Behavior Tree (implemented with `py_trees`) to manage the robot's state
 **Tree Structure:**
 *   **Root** (Selector)
     *   **Emergency Sequence** (Sequence)
-        *   `Anomaly Detected?` (Condition)
+        *   `CheckAnomaly` (Condition)
         *   `Consult_Gemini` (Action)
-        *   `Threat Confirmed?` (Condition)
         *   `Execute_Containment` (Action)
     *   **Patrol Sequence** (Sequence)
-        *   `Is Battery Low?` (Condition - Inverted)
         *   `Patrol Waypoints` (Action)
     *   **Idle** (Action)
 
 **"Consult_Gemini" Leaf Explanation:**
-When an anomaly is suspected (e.g., motion detected, sensor threshold crossed), this leaf triggers. It performs the following steps:
-1.  **Pause**: Stops the robot's movement.
-2.  **Capture**: Takes a snapshot from the `/camera/image_raw` topic.
-3.  **Send**: Transmits the image to the Google Gemini 1.5 Flash API with a specific system prompt.
-4.  **Parse**: Waits for the JSON response containing the threat assessment.
-5.  **Update Blackboard**: Writes the result (`threat_detected`, `type`, `action`) to the Behavior Tree blackboard for subsequent nodes to use.
+When an anomaly is suspected (e.g., sensor threshold crossed), this leaf triggers. It performs the following steps:
+1.  **Trigger**: Publishes a request to the `ReasoningAgent`.
+2.  **Process**: The agent processes the latest image using Google Gemini 1.5 Flash API.
+3.  **Result**: The behavior waits for the analysis result (`threat_detected`, `type`, `action`) on the blackboard.
+4.  **Decision**: If a threat is confirmed, the sequence proceeds to containment; otherwise, it returns failure (resuming patrol).
 
 ## 3. The "Gemini Reasoning Node" (Code Skeleton)
 
 See `dangcorp/reasoning_agent.py` for the complete implementation.
 
 **Functionality:**
-*   Subscribes to `/camera/image_raw`.
+*   Subscribes to `/camera/image_raw` (updates internal state).
+*   Subscribes to `/consult_gemini_trigger` to initiate analysis.
 *   Sends images to Gemini 1.5 Flash API.
 *   Publishes parsed actions to `/robot/command`.
 
@@ -53,13 +51,14 @@ See `dangcorp/reasoning_agent.py` for the complete implementation.
 ## 4. The Simulation Environment Strategy
 
 **Gazebo World (`house.sdf`):**
-*   We use a standard home environment (e.g., AWS Robomaker Small House world) modified for our specific scenarios.
-*   **Sensors**: The robot is equipped with a simulated RGB camera, LiDAR, and a generic "gas sensor" (simulated by checking distance to a "gas leak" model).
+*   We use a custom `house.sdf` world featuring a simple home structure with walls, ground plane, and sun.
+*   **Sensors**: The simulated `security_robot` is equipped with a differential drive base and a camera sensor (`/camera/image_raw`).
+*   **Bridge**: We use `ros_gz_bridge` to connect Gazebo topics (camera, cmd_vel) to ROS 2.
 
 **Visualizing Actions:**
-*   **Hydro Spray (Fire):** We use a particle emitter attached to the robot's end-effector. When the "Hydro Spray" action is triggered, we publish a message to enable the emitter, creating a visual spray effect.
-*   **Locking Doors:** Doors are models with a visual plugin. When the "Lock" command is received, the plugin changes the door frame's color to **Red** and sets the joint velocity limit to 0 (effectively locking it).
-*   **Gas Leak:** A visual "green cloud" model represents gas. When the valve is closed, this model is hidden or scaled down to zero.
+*   **Hydro Spray (Fire):** Simulated by a particle emitter model (placeholder in SDF).
+*   **Locking Doors:** Represented by visual changes in door models (color change).
+*   **Gas Leak:** Represented by a semi-transparent green sphere (`gas_cloud`) which disappears upon containment.
 
 ## 5. The "SURGE" Pitch Narrative
 
