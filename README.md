@@ -66,3 +66,54 @@ See `dangcorp/reasoning_agent.py` for the complete implementation.
 **Scaling Safety, Minus the Hardware Headache.**
 
 Traditional home security suffers from the "Cat Problem"—motion sensors trigger on pets, shadows, and curtains, leading to alarm fatigue and ignored threats. **Dangcorp** solves this by introducing **Semantic Security**. By integrating **Google Gemini 1.5 Flash**, our robots don't just "see" motion; they *understand* context, instantly distinguishing a harmless candle from a raging fire or a family member from an intruder. Our **Simulation-First** approach allows us to train and validate these complex decision-making loops across millions of procedurally generated home scenarios *before* we manufacture a single screw. This means we can deploy a battle-tested, AI-driven guardian that is infinitely scalable and fundamentally smarter than anything on the market today.
+
+---
+
+## Setup and Run Instructions
+
+### Prerequisites
+
+*   Ubuntu 22.04
+*   ROS 2 Humble
+*   Gazebo Fortress
+*   Python 3.10+
+*   Google Gemini API Key
+
+### Installation
+
+1.  **Clone the repository:**
+    ```bash
+    git clone https://github.com/Dangcorp/dangcorp.git
+    cd dangcorp
+    ```
+
+2.  **Install dependencies:**
+    ```bash
+    pip3 install -r requirements.txt
+    rosdep install --from-paths . --ignore-src -r -y
+    ```
+
+3.  **Build the package:**
+    ```bash
+    colcon build --symlink-install
+    source install/setup.bash
+    ```
+
+### Usage
+
+1.  **Set your Google API Key:**
+    ```bash
+    export GOOGLE_API_KEY="YOUR_API_KEY_HERE"
+    ```
+
+2.  **Launch the simulation and nodes:**
+    ```bash
+    ros2 launch dangcorp dangcorp_launch.py
+    ```
+
+3.  **Triggering Behavior:**
+    The system is autonomous, but you can manually inspect the topics:
+    ```bash
+    ros2 topic list
+    ros2 topic echo /robot/command
+    ```
