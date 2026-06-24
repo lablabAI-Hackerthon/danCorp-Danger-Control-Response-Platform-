@@ -1,13 +1,14 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Empty
 from cv_bridge import CvBridge
 import cv2
 import json
 import os
 import google.generativeai as genai
 from PIL import Image as PILImage
+import threading
 
 # Placeholder for API Key configuration
 # In a real scenario, this would be a parameter or env var
@@ -16,13 +17,25 @@ API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
-        self.subscription = self.create_subscription(
+
+        # Subscribe to camera images
+        self.subscription_image = self.create_subscription(
             Image,
             '/camera/image_raw',
             self.image_callback,
             10)
+
+        # Subscribe to trigger
+        self.subscription_trigger = self.create_subscription(
+            Empty,
+            '/gemini/trigger',
+            self.trigger_callback,
+            10)
+
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
+        self.latest_cv_image = None
+        self.lock = threading.Lock()
 
         # Configure Gemini
         self.model = None
@@ -33,20 +46,36 @@ class ReasoningAgent(Node):
         except Exception as e:
             self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
 
-        self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
+        self.get_logger().info('Reasoning Agent Node Started. Waiting for triggers...')
 
     def image_callback(self, msg):
-        if not self.model:
-            self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
-            return
-
         try:
             # Convert ROS Image to OpenCV image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            with self.lock:
+                self.latest_cv_image = cv_image
+        except Exception as e:
+            self.get_logger().error(f'Error processing image: {str(e)}')
 
-            # Prepare image for Gemini (needs PIL or bytes)
-            # Convert BGR to RGB
-            rgb_image = cv2.cvtColor(cv_image, cv2.COLOR_BGR2RGB)
+    def trigger_callback(self, msg):
+        self.get_logger().info('Trigger received. Processing latest image...')
+
+        if not self.model:
+            self.get_logger().warn('Gemini model not initialized. Skipping.')
+            return
+
+        image_to_process = None
+        with self.lock:
+            if self.latest_cv_image is not None:
+                image_to_process = self.latest_cv_image.copy()
+
+        if image_to_process is None:
+            self.get_logger().warn('No image received yet. Skipping.')
+            return
+
+        # Prepare image for Gemini (needs PIL)
+        try:
+            rgb_image = cv2.cvtColor(image_to_process, cv2.COLOR_BGR2RGB)
             pil_img = PILImage.fromarray(rgb_image)
 
             # Consult Gemini
@@ -54,9 +83,8 @@ class ReasoningAgent(Node):
 
             if response:
                 self.process_decision(response)
-
         except Exception as e:
-            self.get_logger().error(f'Error processing image: {str(e)}')
+            self.get_logger().error(f'Error during Gemini consultation: {str(e)}')
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
@@ -81,15 +109,16 @@ class ReasoningAgent(Node):
             return None
 
     def process_decision(self, data):
-        if data.get('threat_detected'):
-            self.get_logger().warn(f"THREAT DETECTED: {data['type']} (Confidence: {data['confidence']})")
+        self.get_logger().info(f"Processed Decision: {data}")
+        # Always publish the result, even if no threat, so the BT knows the check is complete
+        # Or maybe only if threat? The BT is waiting for a result.
+        # If we only publish on threat, the BT might hang if there's no threat.
+        # So we should publish regardless.
 
-            action_msg = String()
-            action_msg.data = json.dumps(data)
-            self.publisher_.publish(action_msg)
-            self.get_logger().info(f"Published Action: {data['action']}")
-        else:
-            self.get_logger().info("No threat detected.")
+        action_msg = String()
+        action_msg.data = json.dumps(data)
+        self.publisher_.publish(action_msg)
+        self.get_logger().info(f"Published Result: {data.get('action', 'No Action')}")
 
 def main(args=None):
     rclpy.init(args=args)
