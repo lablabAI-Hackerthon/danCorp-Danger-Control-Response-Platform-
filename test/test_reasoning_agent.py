@@ -19,6 +19,17 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def declare_parameter(self, name, value):
+        return MagicMock()
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.value = 1.0
+        return mock_param
+
+    def get_clock(self):
+        return MagicMock()
+
     def destroy_node(self):
         pass
 
