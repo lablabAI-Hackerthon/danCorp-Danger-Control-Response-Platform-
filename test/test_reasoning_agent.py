@@ -40,6 +40,7 @@ sys.modules['PIL.Image'] = MagicMock()
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 from dangcorp.reasoning_agent import ReasoningAgent
 
 class TestReasoningAgent(unittest.TestCase):
@@ -47,6 +48,12 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
         agent.model = MagicMock()
+
+        # Mock internal state for bypassing throttling
+        agent._trigger_received = True
+        agent.last_processed_time = MagicMock()
+        agent.last_processed_time.nanoseconds = 0
+        agent._is_processing = False
 
         # Mock Gemini response
         mock_response = MagicMock()
@@ -64,6 +71,10 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         agent.model = MagicMock()
 
+        # Mock internal state
+        agent._trigger_received = True
+        agent._is_processing = False
+
         # Mock Gemini response with markdown
         mock_response = MagicMock()
         mock_response.text = '```json\n{"threat_detected": false, "type": "none", "action": "none", "confidence": 1.0}\n```'
@@ -79,6 +90,8 @@ class TestReasoningAgent(unittest.TestCase):
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
         agent.publisher_ = MagicMock()
+
+        agent._is_processing = False
 
         data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}
         agent.process_decision(data)
