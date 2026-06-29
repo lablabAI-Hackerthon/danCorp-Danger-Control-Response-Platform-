@@ -4,6 +4,9 @@ import json
 import sys
 import os
 
+# Set GOOGLE_API_KEY before anything else
+os.environ["GOOGLE_API_KEY"] = "mock_key"
+
 # Create a dummy Node class to inherit from
 class MockNode:
     def __init__(self, node_name):
@@ -19,17 +22,44 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def get_clock(self):
+        clock_mock = MagicMock()
+        time_mock = MockTime(nanoseconds=int(2e9))  # Something large enough to bypass throttling
+        clock_mock.now.return_value = time_mock
+        return clock_mock
+
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        param_mock = MagicMock()
+        param_mock.get_parameter_value().double_value = 1.0
+        return param_mock
+
     def destroy_node(self):
         pass
 
+class MockTime:
+    def __init__(self, nanoseconds=0):
+        self.nanoseconds = nanoseconds
+    def __sub__(self, other):
+        return MockTime(self.nanoseconds - other.nanoseconds)
+
 # Mock modules
-sys.modules['rclpy'] = MagicMock()
+mock_rclpy = MagicMock()
+mock_rclpy.time.Time = MockTime
+sys.modules['rclpy'] = mock_rclpy
+sys.modules['rclpy.time'] = MagicMock()
+sys.modules['rclpy.time'].Time = MockTime
+
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
 
+sys.modules['sensor_msgs'] = MagicMock()
 sys.modules['sensor_msgs.msg'] = MagicMock()
+sys.modules['std_msgs'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
@@ -59,6 +89,7 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result['threat_detected'])
         self.assertEqual(result['type'], 'fire')
+        agent.destroy_node()
 
     def test_consult_gemini_json_cleanup(self):
         agent = ReasoningAgent()
@@ -75,6 +106,7 @@ class TestReasoningAgent(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertIsInstance(result, dict)
         self.assertFalse(result['threat_detected'])
+        agent.destroy_node()
 
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
@@ -95,6 +127,24 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+        agent.destroy_node()
+
+    @patch('dangcorp.reasoning_agent.CvBridge')
+    def test_image_callback_bridge_error(self, mock_bridge):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent._trigger_received = True
+
+        # Override bridge with a mocked one that throws
+        agent.bridge = mock_bridge.return_value
+        agent.bridge.imgmsg_to_cv2.side_effect = Exception("Mocked conversion error")
+
+        # Call image_callback, which should gracefully handle error
+        agent.image_callback(MagicMock())
+
+        # Ensure lock was released
+        self.assertFalse(agent._is_processing)
+        agent.destroy_node()
 
 if __name__ == '__main__':
     unittest.main()
