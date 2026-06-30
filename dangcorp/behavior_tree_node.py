@@ -1,7 +1,48 @@
 import rclpy
 from rclpy.node import Node
+from std_msgs.msg import Bool, String
 import py_trees
-import time
+import json
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name, node):
+        super(ConsultGemini, self).__init__(name)
+        self.attach_node = node
+        self.trigger_pub = self.attach_node.create_publisher(Bool, '/robot/consult_trigger', 10)
+        self.command_sub = self.attach_node.create_subscription(String, '/robot/command', self.command_callback, 10)
+        self._result_received = False
+        self.timeout = 10.0
+        self.start_time = None
+
+    def command_callback(self, msg):
+        try:
+            data = json.loads(msg.data)
+            self._result_received = True
+        except json.JSONDecodeError:
+            pass
+
+    def initialise(self):
+        self.attach_node.get_logger().info(f"ConsultGemini Initialising... Triggering ReasoningAgent")
+        trigger_msg = Bool()
+        trigger_msg.data = True
+        self.trigger_pub.publish(trigger_msg)
+        self._result_received = False
+        self.start_time = self.attach_node.get_clock().now()
+
+    def update(self):
+        current_time = self.attach_node.get_clock().now()
+        time_diff = current_time - self.start_time
+
+        if self._result_received:
+            self.attach_node.get_logger().info("ConsultGemini: Result received!")
+            self._result_received = False
+            return py_trees.common.Status.SUCCESS
+
+        if time_diff.nanoseconds / 1e9 > self.timeout:
+            self.attach_node.get_logger().warn("ConsultGemini: Timeout waiting for result.")
+            return py_trees.common.Status.FAILURE
+
+        return py_trees.common.Status.RUNNING
 
 class BehaviorTreeNode(Node):
     def __init__(self):
@@ -28,9 +69,12 @@ class BehaviorTreeNode(Node):
         anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
 
         # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
+        consult_gemini = ConsultGemini(name="Consult_Gemini", node=self)
 
-        emergency_seq.add_children([anomaly_detected, consult_gemini])
+        # Execute Containment (Mock action)
+        execute_containment = py_trees.behaviours.Success(name="Execute_Containment")
+
+        emergency_seq.add_children([anomaly_detected, consult_gemini, execute_containment])
 
         # Patrol Sequence
         patrol_seq = py_trees.composites.Sequence(name="Patrol Sequence", memory=True)

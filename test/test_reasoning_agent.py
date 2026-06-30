@@ -4,6 +4,16 @@ import json
 import sys
 import os
 
+# Set environment variable before import
+os.environ["GOOGLE_API_KEY"] = "mock_key"
+
+class MockTime:
+    def __init__(self, nanoseconds):
+        self.nanoseconds = int(nanoseconds)
+
+    def __sub__(self, other):
+        return MockTime(self.nanoseconds - other.nanoseconds)
+
 # Create a dummy Node class to inherit from
 class MockNode:
     def __init__(self, node_name):
@@ -22,14 +32,31 @@ class MockNode:
     def destroy_node(self):
         pass
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        param = MagicMock()
+        param.value = 1.0
+        return param
+
+    def get_clock(self):
+        clock = MagicMock()
+        clock.now.return_value = MockTime(nanoseconds=int(2e9)) # 2 seconds
+        return clock
+
 # Mock modules
-sys.modules['rclpy'] = MagicMock()
+mock_rclpy = MagicMock()
+mock_rclpy.time.Time = MockTime
+sys.modules['rclpy'] = mock_rclpy
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
 
+sys.modules['sensor_msgs'] = MagicMock()
 sys.modules['sensor_msgs.msg'] = MagicMock()
+sys.modules['std_msgs'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
