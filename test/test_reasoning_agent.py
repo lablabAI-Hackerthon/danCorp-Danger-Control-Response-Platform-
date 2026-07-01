@@ -9,6 +9,10 @@ class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
+        mock_now = MagicMock()
+        mock_now.nanoseconds = int(1e9)
+        self.clock.now.return_value = mock_now
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -19,15 +23,30 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def get_clock(self):
+        return self.clock
+
     def destroy_node(self):
         pass
 
+class MockTime:
+    def __init__(self, nanoseconds=0):
+        self.nanoseconds = int(nanoseconds)
+
+    def __sub__(self, other):
+        return MockTime(self.nanoseconds - other.nanoseconds)
+
 # Mock modules
 sys.modules['rclpy'] = MagicMock()
+sys.modules['rclpy.time'] = MagicMock()
+sys.modules['rclpy.time'].Time = MockTime
+
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
+
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 
 sys.modules['sensor_msgs.msg'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
@@ -48,6 +67,11 @@ class TestReasoningAgent(unittest.TestCase):
         # Overwrite the model created in __init__ with a fresh mock we control
         agent.model = MagicMock()
 
+        # Override locks / executor processing flags
+        agent._is_processing = False
+        agent._trigger_received = True
+        agent.last_processed_time = MockTime(nanoseconds=0)
+
         # Mock Gemini response
         mock_response = MagicMock()
         mock_response.text = '{"threat_detected": true, "type": "fire", "action": "spray", "confidence": 0.95}'
@@ -63,6 +87,11 @@ class TestReasoningAgent(unittest.TestCase):
     def test_consult_gemini_json_cleanup(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
+
+        # Override locks / executor processing flags
+        agent._is_processing = False
+        agent._trigger_received = True
+        agent.last_processed_time = MockTime(nanoseconds=0)
 
         # Mock Gemini response with markdown
         mock_response = MagicMock()
