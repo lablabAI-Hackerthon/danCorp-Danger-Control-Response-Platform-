@@ -1,7 +1,48 @@
 import rclpy
 from rclpy.node import Node
 import py_trees
-import time
+from std_msgs.msg import Bool, String
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name="Consult_Gemini", attach_node=None):
+        super(ConsultGemini, self).__init__(name)
+        self.attach_node = attach_node
+        self.blackboard = self.attach_blackboard_client(name=self.name)
+        self.blackboard.register_key(key="anomaly", access=py_trees.common.Access.WRITE)
+        self._result_received = False
+
+    def setup(self, **kwargs):
+        if self.attach_node:
+            self.trigger_pub = self.attach_node.create_publisher(Bool, '/reasoning_trigger', 10)
+            self.result_sub = self.attach_node.create_subscription(String, '/robot/command', self.result_callback, 10)
+        return True
+
+    def result_callback(self, msg):
+        self._result_received = True
+
+    def initialise(self):
+        self._result_received = False
+        self.start_time = self.attach_node.get_clock().now()
+        # Trigger the reasoning agent
+        msg = Bool()
+        msg.data = True
+        self.trigger_pub.publish(msg)
+
+    def update(self):
+        if self._result_received:
+            # Unset anomaly so we don't get stuck in a loop
+            self.blackboard.unset("anomaly")
+            return py_trees.common.Status.SUCCESS
+
+        current_time = self.attach_node.get_clock().now()
+        time_elapsed = (current_time - self.start_time).nanoseconds / 1e9
+
+        if time_elapsed > 10.0:
+            self.attach_node.get_logger().warn("Gemini timeout.")
+            self.blackboard.unset("anomaly")
+            return py_trees.common.Status.FAILURE
+
+        return py_trees.common.Status.RUNNING
 
 class BehaviorTreeNode(Node):
     def __init__(self):
@@ -28,7 +69,7 @@ class BehaviorTreeNode(Node):
         anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
 
         # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
+        consult_gemini = ConsultGemini(name="Consult_Gemini", attach_node=self)
 
         emergency_seq.add_children([anomaly_detected, consult_gemini])
 
