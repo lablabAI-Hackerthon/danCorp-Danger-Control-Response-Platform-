@@ -4,11 +4,20 @@ import json
 import sys
 import os
 
+class MockTime:
+    def __init__(self, nanoseconds=0):
+        self.nanoseconds = int(nanoseconds)
+
+    def __sub__(self, other):
+        return MockTime(self.nanoseconds - other.nanoseconds)
+
 # Create a dummy Node class to inherit from
 class MockNode:
     def __init__(self, node_name):
         self.node_name = node_name
         self.logger = MagicMock()
+        self.clock = MagicMock()
+        self.clock.now.return_value = MockTime(int(2e9))
 
     def create_subscription(self, msg_type, topic, callback, qos_profile):
         return MagicMock()
@@ -19,17 +28,32 @@ class MockNode:
     def get_logger(self):
         return self.logger
 
+    def declare_parameter(self, name, value):
+        pass
+
+    def get_parameter(self, name):
+        mock_param = MagicMock()
+        mock_param.get_parameter_value().double_value = 1.0
+        return mock_param
+
+    def get_clock(self):
+        return self.clock
+
     def destroy_node(self):
         pass
 
 # Mock modules
-sys.modules['rclpy'] = MagicMock()
+mock_rclpy = MagicMock()
+mock_rclpy.time.Time = MockTime
+sys.modules['rclpy'] = mock_rclpy
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
 sys.modules['rclpy.node'] = mock_rclpy_node
 
+sys.modules['sensor_msgs'] = MagicMock()
 sys.modules['sensor_msgs.msg'] = MagicMock()
+sys.modules['std_msgs'] = MagicMock()
 sys.modules['std_msgs.msg'] = MagicMock()
 sys.modules['cv_bridge'] = MagicMock()
 sys.modules['cv2'] = MagicMock()
@@ -37,6 +61,9 @@ sys.modules['google'] = MagicMock()
 sys.modules['google.generativeai'] = MagicMock()
 sys.modules['PIL'] = MagicMock()
 sys.modules['PIL.Image'] = MagicMock()
+
+# Provide GOOGLE_API_KEY for tests
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -47,6 +74,7 @@ class TestReasoningAgent(unittest.TestCase):
         agent = ReasoningAgent()
         # Overwrite the model created in __init__ with a fresh mock we control
         agent.model = MagicMock()
+        agent.bridge = MagicMock()
 
         # Mock Gemini response
         mock_response = MagicMock()
@@ -63,6 +91,7 @@ class TestReasoningAgent(unittest.TestCase):
     def test_consult_gemini_json_cleanup(self):
         agent = ReasoningAgent()
         agent.model = MagicMock()
+        agent.bridge = MagicMock()
 
         # Mock Gemini response with markdown
         mock_response = MagicMock()
@@ -79,6 +108,7 @@ class TestReasoningAgent(unittest.TestCase):
     def test_process_decision_threat(self):
         agent = ReasoningAgent()
         agent.publisher_ = MagicMock()
+        agent.bridge = MagicMock()
 
         data = {"threat_detected": True, "type": "fire", "action": "spray", "confidence": 0.95}
         agent.process_decision(data)
