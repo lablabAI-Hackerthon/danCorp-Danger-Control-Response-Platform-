@@ -16,6 +16,11 @@ class ActionController(Node):
     def command_callback(self, msg):
         try:
             command_data = json.loads(msg.data)
+
+            if not isinstance(command_data, dict):
+                self.get_logger().error('Command data is not a valid JSON object')
+                return
+
             action = command_data.get('action')
             threat_type = command_data.get('type')
 
