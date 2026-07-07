@@ -22,8 +22,18 @@ class MockNode:
     def destroy_node(self):
         pass
 
+class MockTime:
+    def __init__(self, nanoseconds=0):
+        self.nanoseconds = nanoseconds
+
+    def __sub__(self, other):
+        return MockTime(self.nanoseconds - other.nanoseconds)
+
 # Mock modules
-sys.modules['rclpy'] = MagicMock()
+mock_rclpy = MagicMock()
+mock_rclpy.time.Time = MockTime
+sys.modules['rclpy'] = mock_rclpy
+
 # We need rclpy.node.Node to be our MockNode class
 mock_rclpy_node = MagicMock()
 mock_rclpy_node.Node = MockNode
@@ -37,6 +47,8 @@ sys.modules['google'] = MagicMock()
 sys.modules['google.generativeai'] = MagicMock()
 sys.modules['PIL'] = MagicMock()
 sys.modules['PIL.Image'] = MagicMock()
+
+os.environ["GOOGLE_API_KEY"] = "mock_key"
 
 # Now import the module under test
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -95,6 +107,33 @@ class TestReasoningAgent(unittest.TestCase):
         # Since String() is a Mock, msg is a Mock.
         # msg.data = ... sets the attribute.
         self.assertIn('spray', msg.data)
+
+    def test_image_callback_throttling(self):
+        agent = ReasoningAgent()
+        agent.model = MagicMock()
+        agent._trigger_received = True
+
+        # Override executor to run synchronously for test
+        agent.executor.submit = MagicMock()
+
+        mock_clock = MagicMock()
+        # Set current time to 0.5s (500 million ns)
+        mock_clock.now.return_value = MockTime(nanoseconds=int(0.5e9))
+        agent.get_clock = MagicMock(return_value=mock_clock)
+
+        agent.last_processed_time = MockTime(nanoseconds=0)
+
+        # Process should fail because 0.5s < 1.0s interval
+        agent.image_callback(MagicMock())
+        agent.executor.submit.assert_not_called()
+
+        # Now mock time to 1.5s
+        mock_clock.now.return_value = MockTime(nanoseconds=int(1.5e9))
+
+        agent.image_callback(MagicMock())
+        agent.executor.submit.assert_called_once()
+        self.assertFalse(agent._trigger_received)
+        self.assertTrue(agent._is_processing)
 
 if __name__ == '__main__':
     unittest.main()

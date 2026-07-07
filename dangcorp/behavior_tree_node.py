@@ -1,7 +1,44 @@
 import rclpy
 from rclpy.node import Node
+from std_msgs.msg import Bool, String
 import py_trees
-import time
+import json
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name, attach_node):
+        super().__init__(name)
+        self.attach_node = attach_node
+        self.blackboard = self.attach_node.get_blackboard() if hasattr(self.attach_node, 'get_blackboard') else py_trees.blackboard.Client(name="ConsultGemini")
+        self.blackboard.register_key(key="gemini_decision", access=py_trees.common.Access.WRITE)
+        self._result_received = False
+
+        self.trigger_pub = self.attach_node.create_publisher(Bool, '/reasoning_trigger', 10)
+        self.command_sub = self.attach_node.create_subscription(
+            String,
+            '/robot/command',
+            self.command_callback,
+            10)
+
+    def command_callback(self, msg):
+        try:
+            decision = json.loads(msg.data)
+            self.blackboard.gemini_decision = decision
+            self._result_received = True
+            self.attach_node.get_logger().info(f"Received Gemini Decision: {decision}")
+        except Exception as e:
+            self.attach_node.get_logger().error(f"Failed to parse Gemini decision: {e}")
+
+    def update(self):
+        if not self._result_received:
+            # Publish trigger
+            trigger_msg = Bool()
+            trigger_msg.data = True
+            self.trigger_pub.publish(trigger_msg)
+            self.attach_node.get_logger().info("Sent trigger to reasoning agent...")
+            return py_trees.common.Status.RUNNING
+
+        self._result_received = False
+        return py_trees.common.Status.SUCCESS
 
 class BehaviorTreeNode(Node):
     def __init__(self):
@@ -24,13 +61,11 @@ class BehaviorTreeNode(Node):
         # Emergency Sequence
         emergency_seq = py_trees.composites.Sequence(name="Emergency Sequence", memory=True)
 
-        # Check for anomalies (Mock condition - always false for now unless we hook up a subscriber)
-        anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
+        anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?")
+        consult_gemini = ConsultGemini(name="Consult_Gemini", attach_node=self)
+        execute_containment = py_trees.behaviours.Success(name="Execute_Containment")
 
-        # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
-
-        emergency_seq.add_children([anomaly_detected, consult_gemini])
+        emergency_seq.add_children([anomaly_detected, consult_gemini, execute_containment])
 
         # Patrol Sequence
         patrol_seq = py_trees.composites.Sequence(name="Patrol Sequence", memory=True)
