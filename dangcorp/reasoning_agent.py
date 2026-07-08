@@ -1,45 +1,99 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from std_msgs.msg import String
+from std_msgs.msg import String, Bool
 from cv_bridge import CvBridge
 import cv2
 import json
 import os
 import google.generativeai as genai
 from PIL import Image as PILImage
-
-# Placeholder for API Key configuration
-# In a real scenario, this would be a parameter or env var
-API_KEY = os.environ.get("GOOGLE_API_KEY", "YOUR_API_KEY")
+import threading
+import concurrent.futures
 
 class ReasoningAgent(Node):
     def __init__(self):
         super().__init__('reasoning_agent')
+
+        # Get Google API Key securely from os.environ
+        if "GOOGLE_API_KEY" not in os.environ:
+            raise KeyError("GOOGLE_API_KEY environment variable is missing")
+        self.api_key = os.environ["GOOGLE_API_KEY"]
+
         self.subscription = self.create_subscription(
             Image,
             '/camera/image_raw',
             self.image_callback,
             10)
+
+        # Add trigger subscriber
+        self.trigger_sub = self.create_subscription(
+            Bool,
+            '/reasoning_trigger',
+            self.trigger_callback,
+            10)
+
         self.publisher_ = self.create_publisher(String, '/robot/command', 10)
         self.bridge = CvBridge()
+
+        # Threading and Processing State
+        self._is_processing = False
+        self._trigger_received = False
+        self.lock = threading.Lock()
+        self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+
+        # Rate Limiting
+        self.declare_parameter('min_interval', 1.0)
+        self.last_processed_time = rclpy.time.Time(nanoseconds=0)
 
         # Configure Gemini
         self.model = None
         try:
-            genai.configure(api_key=API_KEY)
+            genai.configure(api_key=self.api_key)
             self.model = genai.GenerativeModel('gemini-1.5-flash')
             self.get_logger().info('Gemini configured successfully.')
         except Exception as e:
-            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is set.')
+            self.get_logger().warn(f'Gemini configuration failed: {e}. Ensure GOOGLE_API_KEY is valid.')
 
         self.get_logger().info('Reasoning Agent Node Started. Waiting for images...')
+
+    def trigger_callback(self, msg):
+        if msg.data:
+            self.get_logger().info('Trigger received. Ready to process next frame.')
+            with self.lock:
+                self._trigger_received = True
 
     def image_callback(self, msg):
         if not self.model:
             self.get_logger().warn('Gemini model not initialized. Skipping image processing.')
             return
 
+        with self.lock:
+            # Check if triggered
+            if not self._trigger_received:
+                return
+
+            # Throttling
+            min_interval = self.get_parameter('min_interval').value
+            current_time = self.get_clock().now()
+            time_diff = current_time - self.last_processed_time
+            if time_diff.nanoseconds < int(min_interval * 1e9):
+                return
+
+            # Concurrency Control
+            if self._is_processing:
+                return
+
+            # Mark as processing
+            self._is_processing = True
+            self.last_processed_time = current_time
+            # Consume trigger
+            self._trigger_received = False
+
+        # Offload API call
+        self.executor.submit(self._process_image_task, msg)
+
+    def _process_image_task(self, msg):
         try:
             # Convert ROS Image to OpenCV image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
@@ -57,6 +111,9 @@ class ReasoningAgent(Node):
 
         except Exception as e:
             self.get_logger().error(f'Error processing image: {str(e)}')
+        finally:
+            with self.lock:
+                self._is_processing = False
 
     def consult_gemini(self, image):
         self.get_logger().info('Consulting Gemini...')
@@ -90,6 +147,11 @@ class ReasoningAgent(Node):
             self.get_logger().info(f"Published Action: {data['action']}")
         else:
             self.get_logger().info("No threat detected.")
+
+    def destroy_node(self):
+        self.get_logger().info("Shutting down executor...")
+        self.executor.shutdown(wait=True)
+        super().destroy_node()
 
 def main(args=None):
     rclpy.init(args=args)

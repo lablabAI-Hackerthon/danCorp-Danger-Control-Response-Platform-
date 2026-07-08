@@ -1,7 +1,66 @@
 import rclpy
 from rclpy.node import Node
 import py_trees
-import time
+from std_msgs.msg import Bool, String
+
+class ConsultGemini(py_trees.behaviour.Behaviour):
+    def __init__(self, name, node):
+        super(ConsultGemini, self).__init__(name)
+        self.attach_node = node
+        # Set up blackboard
+        self.blackboard = self.attach_blackboard_client(name=name)
+        self.blackboard.register_key("threat_detected", access=py_trees.common.Access.WRITE)
+        self.blackboard.register_key("action", access=py_trees.common.Access.WRITE)
+
+        # Communication
+        self.trigger_pub = self.attach_node.create_publisher(Bool, '/reasoning_trigger', 10)
+        self.command_sub = self.attach_node.create_subscription(
+            String,
+            '/robot/command',
+            self.command_callback,
+            10)
+
+        self._result_received = False
+        self._start_time = None
+
+    def command_callback(self, msg):
+        import json
+        try:
+            data = json.loads(msg.data)
+            # Write to blackboard
+            self.blackboard.threat_detected = data.get('threat_detected', False)
+            self.blackboard.action = data.get('action', '')
+            self._result_received = True
+        except json.JSONDecodeError:
+            self.attach_node.get_logger().error("Failed to decode command in ConsultGemini")
+
+    def initialise(self):
+        self.attach_node.get_logger().info("ConsultGemini: Sending trigger to Reasoning Agent...")
+        msg = Bool()
+        msg.data = True
+        self.trigger_pub.publish(msg)
+        self._result_received = False
+        self._start_time = self.attach_node.get_clock().now()
+
+    def update(self):
+        if self._result_received:
+            self.attach_node.get_logger().info("ConsultGemini: Received response from Reasoning Agent.")
+            return py_trees.common.Status.SUCCESS
+
+        # Timeout check
+        current_time = self.attach_node.get_clock().now()
+        time_diff = current_time - self._start_time
+        if time_diff.nanoseconds > 10 * 1e9: # 10 seconds
+            self.attach_node.get_logger().warn("ConsultGemini: Timeout waiting for Reasoning Agent.")
+            return py_trees.common.Status.FAILURE
+
+        return py_trees.common.Status.RUNNING
+
+    def terminate(self, new_status):
+        # We need to unset variables if we succeed to not immediately loop again
+        if new_status == py_trees.common.Status.SUCCESS:
+             # Just an example of how to reset if needed
+             pass
 
 class BehaviorTreeNode(Node):
     def __init__(self):
@@ -27,10 +86,13 @@ class BehaviorTreeNode(Node):
         # Check for anomalies (Mock condition - always false for now unless we hook up a subscriber)
         anomaly_detected = py_trees.behaviours.Success(name="Anomaly Detected?") # Placeholder
 
-        # Consult Gemini (Mock action)
-        consult_gemini = py_trees.behaviours.Success(name="Consult_Gemini") # Placeholder
+        # Consult Gemini using our new custom node
+        consult_gemini = ConsultGemini(name="Consult_Gemini", node=self)
 
-        emergency_seq.add_children([anomaly_detected, consult_gemini])
+        # Execute Containment (Mock Action)
+        execute_containment = py_trees.behaviours.Success(name="Execute_Containment")
+
+        emergency_seq.add_children([anomaly_detected, consult_gemini, execute_containment])
 
         # Patrol Sequence
         patrol_seq = py_trees.composites.Sequence(name="Patrol Sequence", memory=True)

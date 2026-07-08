@@ -16,6 +16,12 @@ class ActionController(Node):
     def command_callback(self, msg):
         try:
             command_data = json.loads(msg.data)
+
+            # Validate that the parsed JSON input is a dictionary
+            if not isinstance(command_data, dict):
+                self.get_logger().error(f"Expected dict, got {type(command_data).__name__}")
+                return
+
             action = command_data.get('action')
             threat_type = command_data.get('type')
 
